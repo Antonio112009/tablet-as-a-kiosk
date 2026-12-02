@@ -98,7 +98,9 @@ class Lockdown(private val context: Context, private val log: EventLog) {
             runCatching { dpm.setKeyguardDisabled(admin, true) }
             dpm.setUninstallBlocked(admin, context.packageName, true)
 
-            for (perm in listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)) {
+            // Location only so Android reveals the Wi-Fi network name for the status screen; it is never given to pages.
+            for (perm in listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.NEARBY_WIFI_DEVICES)) {
                 runCatching {
                     dpm.setPermissionGrantState(admin, context.packageName, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
                 }
@@ -178,6 +180,10 @@ class Lockdown(private val context: Context, private val log: EventLog) {
     fun enterLockTask(activity: Activity, cfg: Config) {
         if (unlockedByAdmin) return
         val pinning = mode == LockMode.LIGHT && cfg.bool("lockdown.screenPinning")
+        // Right after "dpm set-device-owner" the process may have started before it was the owner and
+        // never allow-listed itself; startLockTask would then fall back to user-visible screen pinning
+        // (seen on a Galaxy Tab A11). Apply the policies first.
+        if (mode == LockMode.FULL && !dpm.isLockTaskPermitted(context.packageName)) applyPolicies(cfg)
         if (mode == LockMode.FULL || pinning) {
             if (!isInLockTask()) runCatching { activity.startLockTask() }.onFailure { TechLog.w("lockdown", "startLockTask failed", it) }
         }
