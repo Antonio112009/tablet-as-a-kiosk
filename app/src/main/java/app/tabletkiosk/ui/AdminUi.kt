@@ -93,6 +93,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tabletkiosk.Graph
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Translate
 import app.tabletkiosk.config.Section
 import app.tabletkiosk.core.tr
 import app.tabletkiosk.lockdown.CapState
@@ -114,6 +116,8 @@ import java.util.Locale
 
 @Composable
 fun AdminPanel(activity: KioskActivity, screen: AdminScreen) {
+    var languageDialog by remember { mutableStateOf(false) }
+    if (languageDialog) LanguageDialog { languageDialog = false }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Row(Modifier.fillMaxSize().safeDrawingPadding()) {
             NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
@@ -125,6 +129,7 @@ fun AdminPanel(activity: KioskActivity, screen: AdminScreen) {
                 }
                 RailItem(Icons.Default.Info, tr("Статус", "Status"), screen == AdminScreen.STATUS) { Graph.controller.openAdmin(AdminScreen.STATUS) }
                 RailItem(Icons.AutoMirrored.Filled.List, tr("Журнал", "Log"), screen == AdminScreen.LOG) { Graph.controller.openAdmin(AdminScreen.LOG) }
+                RailItem(Icons.Default.Translate, tr("Язык", "Language"), false) { languageDialog = true }
                 Spacer(Modifier.weight(1f))
                 RailItem(Icons.Default.Close, tr("В киоск", "To kiosk"), false) { Graph.controller.closeAdmin() }
                 Spacer(Modifier.height(12.dp))
@@ -146,6 +151,64 @@ private fun RailItem(icon: ImageVector, label: String, selected: Boolean, onClic
     NavigationRailItem(selected = selected, onClick = onClick, icon = { Icon(icon, label) }, label = { Text(label) })
 }
 
+/** Interface language: each language is named in itself, so it can be found without reading the current one. */
+@Composable
+private fun LanguageDialog(onDismiss: () -> Unit) {
+    val current = Graph.config.current.language
+    var chosen by remember { mutableStateOf(current) }
+    CompactDialog(
+        title = tr("Язык", "Language"), icon = Icons.Default.Translate, onDismiss = onDismiss,
+        buttons = {
+            TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel")) }
+            TextButton(onClick = {
+                if (chosen != current) Graph.config.set("ui.language", chosen)
+                onDismiss()
+            }) { Text(tr("Готово", "Done")) }
+        },
+    ) {
+        ChoiceRow("Русский", null, chosen == "ru") { chosen = "ru" }
+        ChoiceRow("English", null, chosen == "en") { chosen = "en" }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            tr("Для всего киоска: этой панели и экранов для посетителей. Сайты не переводятся.",
+                "For the whole kiosk: this panel and the visitor screens. Websites are not translated."),
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** How long the tablet stays unlocked: minutes, 0 = until the kiosk is turned back on by hand. */
+@Composable
+private fun UnlockDialog(onDismiss: () -> Unit, onUnlock: (minutes: Int) -> Unit) {
+    val setMin = Graph.config.current.int("lockdown.relockAfterMin").takeIf { it > 0 } ?: 30
+    val options = listOf(setMin, 120, 0).distinct()
+    var chosen by remember { mutableIntStateOf(options.first()) }
+    CompactDialog(
+        title = tr("Выключить киоск", "Turn the kiosk off"), icon = Icons.Default.LockOpen, onDismiss = onDismiss,
+        buttons = {
+            TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel")) }
+            TextButton(onClick = { onUnlock(chosen); onDismiss() }) { Text(tr("Выключить", "Turn off")) }
+        },
+    ) {
+        Text(
+            tr("Откроется обычный рабочий стол планшета: «Домой», приложения и настройки Android снова работают.",
+                "The tablet's usual home screen opens: Home, apps and Android settings work again."),
+            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        for (m in options) {
+            when (m) {
+                0 -> ChoiceRow(tr("Надолго", "For a long time"),
+                    tr("Пока вы сами не включите киоск. Переживёт перезагрузку", "Until you turn the kiosk back on. Survives a reboot"), chosen == 0) { chosen = 0 }
+                else -> ChoiceRow(
+                    if (m % 60 == 0) tr("На ${m / 60} ч", "For ${m / 60} h") else tr("На $m мин", "For $m min"),
+                    tr("Потом киоск включится сам", "Then the kiosk turns itself back on"), chosen == m,
+                ) { chosen = m }
+            }
+        }
+    }
+}
+
 private fun goTo(nav: SettingsNav) {
     SettingsState.nav = nav
     Graph.controller.openAdmin(AdminScreen.SETTINGS)
@@ -155,6 +218,11 @@ private fun goTo(nav: SettingsNav) {
 
 @Composable
 private fun Overview(activity: KioskActivity) {
+    var unlockDialog by remember { mutableStateOf(false) }
+    if (unlockDialog) UnlockDialog(onDismiss = { unlockDialog = false }) { minutes ->
+        Graph.lockdown.unlock(activity, Graph.config.current, long = minutes == 0)
+        Graph.controller.markUnlocked(minutes)
+    }
     val ui by Graph.controller.ui.collectAsStateWithLifecycle()
     val cfg by Graph.config.config.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
@@ -162,7 +230,6 @@ private fun Overview(activity: KioskActivity) {
     val rows = remember(refresh, ui) { StatusReport.blocks().flatMap { it.rows } }
     val problems = rows.filter { it.state == CapState.PROBLEM }
     val warnings = rows.filter { it.state == CapState.WARN && it.fixable }
-    val relockMin = cfg.int("lockdown.relockAfterMin")
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -188,22 +255,19 @@ private fun Overview(activity: KioskActivity) {
                     }
                     Divider72()
                     ActionItem(Icons.Default.RestartAlt, tr("Начать заново для следующего посетителя", "Start over for the next visitor"),
-                        tr("Стереть всё, что ввёл посетитель, и открыть стартовую страницу.", "Erase what the visitor entered and open the start page.")) {
+                        tr("Стереть всё, что ввёл посетитель, и вернуться к началу: к плиткам или к первой странице сайта.", "Erase what the visitor entered and go back to the beginning: the tiles or the site's first page.")) {
                         Graph.controller.closeAdmin(); Graph.controller.resetSession("admin")
                     }
                     Divider72()
-                    ActionItem(Icons.Default.LockOpen, tr("Разблокировать планшет на время", "Unlock the tablet for a while"),
-                        if (relockMin > 0) tr("Кнопка «Домой» и настройки Android снова работают. Киоск включится сам через $relockMin мин.",
-                            "Home and Android settings work again. The kiosk locks itself in $relockMin min.")
-                        else tr("Кнопка «Домой» и настройки Android снова работают, пока вы не включите киоск.", "Home and Android settings work until you lock the kiosk again.")) {
-                        Graph.lockdown.unlock(activity, Graph.config.current)
-                        Graph.controller.markUnlocked()
+                    ActionItem(Icons.Default.LockOpen, tr("Выключить киоск", "Turn the kiosk off"),
+                        tr("Пользоваться планшетом как обычно: на время или надолго.", "Use the tablet as usual: for a while or for a long time.")) {
+                        unlockDialog = true
                     }
                 } else {
                     val minutes = ((ui.relockAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
-                    ActionItem(Icons.Default.Lock, tr("Включить киоск снова", "Lock the kiosk again"),
-                        if (ui.relockAt > 0) tr("Сейчас планшет разблокирован. Киоск включится сам через $minutes мин.", "The tablet is unlocked now. The kiosk locks itself in $minutes min.")
-                        else tr("Сейчас планшет разблокирован.", "The tablet is unlocked now.")) { Graph.controller.relock() }
+                    ActionItem(Icons.Default.Lock, tr("Включить киоск снова", "Turn the kiosk back on"),
+                        if (ui.relockAt > 0) tr("Сейчас киоск выключен. Он включится сам через $minutes мин.", "The kiosk is off now. It turns itself back on in $minutes min.")
+                        else tr("Сейчас киоск выключен надолго, до включения вручную.", "The kiosk is off for a long time, until turned on by hand.")) { Graph.controller.relock() }
                     Divider72()
                     ActionItem(Icons.Default.Settings, tr("Открыть настройки Android", "Open Android settings"),
                         tr("Системные настройки планшета: Wi-Fi, Bluetooth, звук и другое.", "The tablet's system settings: Wi-Fi, Bluetooth, sound and more.")) {
@@ -457,7 +521,7 @@ private fun LogScreen(activity: KioskActivity) {
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(text, { text = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
+            OutlinedTextField(text, { Graph.controller.onAdminActivity(); text = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
                 placeholder = { Text(tr("Поиск", "Search")) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp))
             Spacer(Modifier.width(8.dp))
             Box {

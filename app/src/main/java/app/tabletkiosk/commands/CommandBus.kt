@@ -120,7 +120,7 @@ class CommandBus {
             CommandDef("exportConfig", ADMIN_ONLY, TokenLevel.ADMIN) { Graph.config.exportJson() },
             CommandDef("changePin", ADMIN_ONLY, TokenLevel.ADMIN) { p ->
                 val pin = p["pin"].asStr() ?: throw CommandException("bad_request", "pin is required")
-                if (Graph.secrets.validatePinFormat(pin) != null) throw CommandException("invalid", "PIN must be 6–12 digits and not trivial")
+                if (Graph.secrets.validatePinFormat(pin) != null) throw CommandException("invalid", "PIN must be 4–12 digits and not trivial")
                 Graph.secrets.setPin(pin)
                 Graph.log.log(Level.WARNING, "security", "pin_changed", "PIN changed")
                 true

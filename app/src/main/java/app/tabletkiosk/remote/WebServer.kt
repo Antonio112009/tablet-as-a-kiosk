@@ -365,8 +365,30 @@ class WebServer(private val context: Context) {
                 val arr = JsonCodec.parseToJsonElement(bodyText(s))
                 val tiles = runCatching { JsonCodec.decodeFromJsonElement(ListSerializer(Tile.serializer()), arr) }
                     .getOrElse { throw HttpError(NanoHTTPD.Response.Status.BAD_REQUEST, "bad_tiles", it.message ?: "invalid") }
-                val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(tiles)), src)
+                val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(tiles)) + app.tabletkiosk.browser.TileIcons.settingsFor(tiles, Graph.config.current), src)
+                if (r.ok) app.tabletkiosk.browser.TileIcons.cleanup(context, tiles)
                 if (!r.ok) json(NanoHTTPD.Response.Status.BAD_REQUEST, jsonOf("errors" to r.errors)) else json(ok, jsonOf("ok" to true))
+            }
+            path.startsWith("/tiles/icons/") && m == NanoHTTPD.Method.GET -> {
+                need(caller, TokenLevel.READ)
+                val name = path.removePrefix("/tiles/icons/")
+                val f = app.tabletkiosk.browser.TileIcons.file(context, Tile(id = "", type = "site", icon = name))
+                    ?: throw HttpError(NanoHTTPD.Response.Status.NOT_FOUND, "not_found", "no such icon")
+                NanoHTTPD.newFixedLengthResponse(ok, "image/png", f.inputStream(), f.length())
+            }
+            path == "/site-info" && m == NanoHTTPD.Method.POST -> {
+                // Opens a website from the tablet for a new site tile: its name, icon and whether it opens.
+                need(caller, TokenLevel.ADMIN)
+                val b = bodyJson(s)
+                val url = (b["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
+                val tileId = (b["tileId"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
+                val info = runBlocking { app.tabletkiosk.browser.SiteDetector.detect(url) }
+                    .getOrElse { throw HttpError(NanoHTTPD.Response.Status.BAD_REQUEST, "site_unreachable", it.message ?: "could not open the site") }
+                // A fresh file name per check, so cancelling an edit never changes the saved tile's icon.
+                val icon = info.icon?.let { app.tabletkiosk.browser.TileIcons.save(context, "$tileId-${randomToken(3).filter { c -> c.isLetterOrDigit() }}", it) }
+                json(ok, jsonOf("openedUrl" to info.openedUrl, "finalUrl" to info.finalUrl, "title" to info.title, "icon" to icon,
+                    "httpLan" to app.tabletkiosk.browser.SiteDetector.isHttpLan(info.openedUrl),
+                    "httpLanAllowed" to Graph.config.current.bool("browser.allowHttpLan")))
             }
             path == "/ui/meta" && m == NanoHTTPD.Method.GET -> { need(caller, TokenLevel.READ); json(ok, app.tabletkiosk.ui.PanelMeta.build()) }
             path.startsWith("/apps/") && path.endsWith("/icon") && m == NanoHTTPD.Method.GET -> {
@@ -440,7 +462,7 @@ class WebServer(private val context: Context) {
             path == "/pin" && m == NanoHTTPD.Method.POST -> {
                 need(caller, TokenLevel.ADMIN)
                 val pin = (bodyJson(s)["pin"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
-                if (Graph.secrets.validatePinFormat(pin) != null) throw HttpError(NanoHTTPD.Response.Status.BAD_REQUEST, "bad_pin", "PIN must be 6–12 digits and not trivial")
+                if (Graph.secrets.validatePinFormat(pin) != null) throw HttpError(NanoHTTPD.Response.Status.BAD_REQUEST, "bad_pin", "PIN must be 4–12 digits and not trivial")
                 Graph.secrets.setPin(pin)
                 Graph.log.log(Level.WARNING, "security", "pin_changed", "PIN changed from the web panel", source = src.name.lowercase())
                 json(ok, jsonOf("ok" to true))

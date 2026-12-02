@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Swipe
@@ -81,6 +82,16 @@ fun ExitSettingsScreen(onBack: () -> Unit) {
         }
         if (GestureDraft.hasChanges() || errors.isNotEmpty()) {
             item { DraftBanner(errors.values.firstOrNull()) }
+        } else {
+            // Trying the gesture without changing anything: "can I still get in?"
+            item {
+                SectionCard {
+                    NavRow(Icons.Default.PlayCircle, tr("Проверить жест", "Test the gesture"),
+                        tr("Ничего не меняется: просто убедитесь, что жест у вас получается", "Nothing changes: just make sure the gesture works for you")) {
+                        app.tabletkiosk.Graph.controller.setGestureTest(true)
+                    }
+                }
+            }
         }
 
         // Taps
@@ -140,7 +151,7 @@ fun ExitSettingsScreen(onBack: () -> Unit) {
         // PIN
         item {
             SectionCard {
-                NavRow(Icons.Default.Password, tr("Сменить PIN", "Change PIN"), tr("6–12 цифр", "6–12 digits")) { PinChange.open = true }
+                NavRow(Icons.Default.Password, tr("Сменить PIN", "Change PIN"), tr("4–12 цифр", "4–12 digits")) { PinChange.open = true }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
                 Column(Modifier.padding(16.dp)) {
                     Stepper(

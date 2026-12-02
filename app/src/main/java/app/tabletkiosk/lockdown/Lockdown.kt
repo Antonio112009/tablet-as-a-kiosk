@@ -46,9 +46,17 @@ class Lockdown(private val context: Context, private val log: EventLog) {
     val isDeviceOwner: Boolean get() = dpm.isDeviceOwnerApp(context.packageName)
     val mode: LockMode get() = if (isDeviceOwner) LockMode.FULL else LockMode.LIGHT
 
-    /** Set while the administrator has left the kiosk (spec 12.3). */
+    private val prefs = context.getSharedPreferences("lockdown", Context.MODE_PRIVATE)
+
+    /**
+     * Set while the administrator has left the kiosk (spec 12.3). A long exit ("until I turn it back
+     * on") is remembered across restarts and reboots; a timed one ends with a reboot.
+     */
     @Volatile
-    var unlockedByAdmin: Boolean = false
+    var unlockedByAdmin: Boolean = prefs.getBoolean("unlockedLong", false)
+
+    /** The kiosk was turned off "for a long time", until turned back on by hand. */
+    val unlockedLong: Boolean get() = unlockedByAdmin && prefs.getBoolean("unlockedLong", false)
 
     private val restrictionMap = listOf(
         "lockdown.blockSafeBoot" to UserManager.DISALLOW_SAFE_BOOT,
@@ -80,13 +88,9 @@ class Lockdown(private val context: Context, private val log: EventLog) {
             dpm.setLockTaskFeatures(admin, features)
 
             if (!unlockedByAdmin) {
-                dpm.addPersistentPreferredActivity(
-                    admin,
-                    IntentFilter(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT)
-                    },
-                    home,
-                )
+                // The tablet's launcher may still be pinned from an exit that ended with a reboot.
+                systemLauncher()?.let { runCatching { dpm.clearPackagePersistentPreferredActivities(admin, it.packageName) } }
+                dpm.addPersistentPreferredActivity(admin, homeFilter(), home)
             }
             for ((key, restriction) in restrictionMap) {
                 // While the administrator is out of the kiosk the restrictions that would get in
@@ -193,13 +197,50 @@ class Lockdown(private val context: Context, private val log: EventLog) {
         if (isInLockTask()) runCatching { activity.stopLockTask() }
     }
 
-    /** Administrator leaves the kiosk (spec 12.3). */
-    fun unlock(activity: Activity, cfg: Config) {
+    /** Opens the tablet's own desktop (while the kiosk is turned off). */
+    fun openDesktop() {
+        val launcher = systemLauncher() ?: return
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(launcher)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun homeFilter() = IntentFilter(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT)
+    }
+
+    /** The tablet's own launcher (One UI Home on a Samsung), not the kiosk and not the boot-time fallback. */
+    fun systemLauncher(): ComponentName? {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .map { it.activityInfo }
+            .filter { it.packageName != context.packageName && !it.name.endsWith("FallbackHome") }
+            .sortedByDescending { (it.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 }
+            .firstOrNull()?.let { ComponentName(it.packageName, it.name) }
+    }
+
+    /**
+     * Administrator leaves the kiosk (spec 12.3). The kiosk is the tablet's home screen, so without more
+     * the Home button would lead straight back into it: while unlocked, the tablet's own launcher is the
+     * home screen, and it is opened right away.
+     */
+    fun unlock(activity: Activity, cfg: Config, long: Boolean = false) {
         unlockedByAdmin = true
+        prefs.edit().putBoolean("unlockedLong", long).apply()
         leaveLockTask(activity)
         if (isDeviceOwner) {
             runCatching { dpm.clearPackagePersistentPreferredActivities(admin, context.packageName) }
             applyPolicies(cfg)
+            systemLauncher()?.let { launcher ->
+                runCatching { dpm.addPersistentPreferredActivity(admin, homeFilter(), launcher) }
+                // Note: the kiosk cannot ask the launcher to put its icon on the desktop: Android sends such
+                // requests to the HOME role holder, which is the kiosk itself. The icon is in the app list.
+                runCatching {
+                    activity.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(launcher)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
         }
         log.log(Level.WARNING, "kiosk", "kiosk_unlocked", "Administrator left the kiosk")
     }
@@ -207,7 +248,8 @@ class Lockdown(private val context: Context, private val log: EventLog) {
     fun relock(cfg: Config) {
         if (!unlockedByAdmin) return
         unlockedByAdmin = false
-        applyPolicies(cfg)
+        prefs.edit().remove("unlockedLong").apply()
+        applyPolicies(cfg) // takes the home screen back from the tablet's launcher
         log.log(Level.INFO, "kiosk", "kiosk_locked", "Kiosk locked again")
     }
 

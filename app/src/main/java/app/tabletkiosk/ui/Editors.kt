@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -81,6 +83,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tabletkiosk.Graph
+import app.tabletkiosk.browser.TileHealth
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.SignalWifi0Bar
+import androidx.compose.material.icons.filled.NetworkWifi1Bar
+import androidx.compose.material.icons.filled.NetworkWifi2Bar
+import androidx.compose.material.icons.filled.NetworkWifi3Bar
+import androidx.compose.material.icons.filled.SignalWifi4Bar
+import app.tabletkiosk.browser.UrlRules
+import app.tabletkiosk.browser.TileIcons
+import app.tabletkiosk.browser.SiteDetector
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.CircularProgressIndicator
+import android.graphics.BitmapFactory
 import app.tabletkiosk.config.Config
 import app.tabletkiosk.config.Source
 import app.tabletkiosk.config.Tile
@@ -134,7 +151,7 @@ fun GestureTestScreen() {
             }
             if (GestureDraft.hasChanges() && GestureDraft.commit()) {
                 Graph.log.log(Level.WARNING, "security", "exit_gesture_changed", "Exit gesture changed after a successful test")
-                progress += tr(" · изменения сохранены", " · changes saved")
+                progress += tr("\nИзменения сохранены", "\nChanges saved")
             }
         }
     }
@@ -146,11 +163,13 @@ fun GestureTestScreen() {
         }
     }
     val corner = { c: String -> Settings_cornerName(c) }
-    Box(
-        Modifier.fillMaxSize().background(Color(0xFF0E1A2B)).onSizeChanged { size = it }
-            .pointerInteropFilter { ev -> detector.onTouch(ev, size.width, size.height, density, cfg); true },
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF0E1A2B)), contentAlignment = Alignment.Center) {
+        // The gesture is read on a layer under the text: the filter takes every touch it gets, so the
+        // "Done" button has to lie above it, or it never receives a tap.
+        Box(
+            Modifier.fillMaxSize().onSizeChanged { size = it }
+                .pointerInteropFilter { ev -> detector.onTouch(ev, size.width, size.height, density, cfg); true },
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(40.dp)) {
             Text(tr("Проверка жеста выхода", "Exit gesture test"), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(16.dp))
@@ -164,7 +183,8 @@ fun GestureTestScreen() {
             }
             lines.forEach { Text("• $it", color = Color(0xFFCFD6E0), fontSize = 18.sp, textAlign = TextAlign.Center) }
             Spacer(Modifier.height(28.dp))
-            Text(progress.ifBlank { tr("Выполните жест", "Perform the gesture") }, color = if (done) Color(0xFF8BE28B) else Color.White, fontSize = 22.sp)
+            Text(progress.ifBlank { tr("Выполните жест", "Perform the gesture") }, color = if (done) Color(0xFF8BE28B) else Color.White, fontSize = 22.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(28.dp))
             FilledTonalButton(onClick = { Graph.controller.setGestureTest(false) }) { Text(if (done) tr("Готово", "Done") else tr("Закрыть", "Close")) }
         }
@@ -209,7 +229,7 @@ object SecretDialog {
             title = { Text(if (k == Kind.PANEL_PASSWORD) tr("Пароль веб-панели", "Web panel password") else tr("Пароль брокера MQTT", "MQTT broker password")) },
             text = {
                 Column {
-                    OutlinedTextField(value, { value = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    OutlinedTextField(value, { Graph.controller.onAdminActivity(); value = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         supportingText = { if (k == Kind.PANEL_PASSWORD) Text(tr("Не короче 10 символов", "At least 10 characters")) })
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -272,7 +292,7 @@ object PinConfirm {
                 Column {
                     Text(t)
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(pin, { pin = it.filter { c -> c.isDigit() } }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    OutlinedTextField(pin, { Graph.controller.onAdminActivity(); pin = it.filter { c -> c.isDigit() } }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
@@ -335,8 +355,9 @@ fun TilesEditor(onClose: () -> Unit) {
     val changed = tiles.toList() != original
 
     fun save() {
-        val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(tiles.toList())), Source.DEVICE)
+        val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(tiles.toList())) + TileIcons.settingsFor(tiles.toList(), Graph.config.current), Source.DEVICE)
         if (r.ok) {
+            TileIcons.cleanup(ctx, tiles.toList())
             Graph.controller.settingsApplied(); Graph.controller.toast(tr("Сохранено", "Saved")); onClose()
         } else error = r.errors.values.first()
     }
@@ -352,7 +373,8 @@ fun TilesEditor(onClose: () -> Unit) {
                 )
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Same height for both, even when one subtitle wraps to two lines.
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AddButton(Icons.Default.Language, tr("Добавить сайт", "Add a website"), tr("Адрес в интернете", "A web address"), Modifier.weight(1f)) {
                         editing = TileDraft(Tile(randomId(), "site", url = "https://"), isNew = true)
                     }
@@ -402,16 +424,15 @@ fun TilesEditor(onClose: () -> Unit) {
         tiles += Tile(randomId(), "app", title = e.label, packageName = e.packageName)
         picking = false; error = null
     }, onDismiss = { picking = false })
-    @Suppress("UNUSED_EXPRESSION") ctx
 }
 
 @Composable
 private fun AddButton(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
     Card(
-        modifier.clickable(onClick = onClick), shape = RoundedCornerShape(16.dp),
+        modifier.fillMaxHeight().clickable(onClick = onClick), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
@@ -427,10 +448,14 @@ private fun AddButton(icon: ImageVector, title: String, subtitle: String, modifi
 @Composable
 private fun TileCard(t: Tile, first: Boolean, last: Boolean, single: Boolean, onUp: () -> Unit, onDown: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val ctx = LocalContext.current
-    val appIcon = remember(t.packageName) {
-        if (t.isApp) runCatching { ctx.packageManager.getApplicationIcon(t.packageName).toBitmap(96, 96).asImageBitmap() }.getOrNull() else null
+    val appIcon = remember(t.packageName, t.icon) {
+        if (t.isApp) runCatching { ctx.packageManager.getApplicationIcon(t.packageName).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+        else TileIcons.file(ctx, t)?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
     }
     val installed = remember(t.packageName) { t.isSite || runCatching { ctx.packageManager.getApplicationInfo(t.packageName, 0) }.isSuccess }
+    // Whether the site opens from the tablet (checked in the background, see TileHealth).
+    val healthAll by TileHealth.results.collectAsStateWithLifecycle()
+    val broken = healthAll[t.id]?.takeIf { t.isSite && it.url == t.url && !it.ok }
     SectionCard {
         Row(Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (appIcon != null) Image(appIcon, null, Modifier.size(44.dp)) else IconBadge(if (t.isSite) Icons.Default.Language else Icons.Default.Apps, size = 44)
@@ -444,6 +469,10 @@ private fun TileCard(t: Tile, first: Boolean, last: Boolean, single: Boolean, on
                     fontSize = 13.sp, color = if (installed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
+                broken?.let {
+                    Text(tr("Не открывается: ", "Does not open: ") + it.reason, fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             IconButton(onClick = onUp, enabled = !first) { Icon(Icons.Default.KeyboardArrowUp, tr("Выше", "Up")) }
             IconButton(onClick = onDown, enabled = !last) { Icon(Icons.Default.KeyboardArrowDown, tr("Ниже", "Down")) }
@@ -454,9 +483,38 @@ private fun TileCard(t: Tile, first: Boolean, last: Boolean, single: Boolean, on
 
 @Composable
 private fun SiteDialog(tile: Tile, isNew: Boolean, onDismiss: () -> Unit, onDone: (Tile) -> Unit) {
+    val ctx = LocalContext.current
     var url by remember { mutableStateOf(tile.url) }
     var title by remember { mutableStateOf(tile.title) }
+    // A name typed by hand is never replaced by the detected one.
+    var titleEdited by remember { mutableStateOf(!isNew && tile.title.isNotBlank()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var check by remember { mutableStateOf<SiteCheck>(SiteCheck.Idle) }
+    // Icon found for the address in the field; saved only when the dialog is confirmed.
+    var iconPng by remember { mutableStateOf<ByteArray?>(null) }
+    val savedIcon = remember(tile.id) { TileIcons.file(ctx, tile)?.let { f -> BitmapFactory.decodeFile(f.path)?.asImageBitmap() } }
+    val iconBitmap = remember(iconPng) { iconPng?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+
+    if (tile.isSite) LaunchedEffect(url) {
+        val address = normalizeSiteUrl(url)
+        if (address == null) { check = SiteCheck.Idle; return@LaunchedEffect }
+        // An existing tile is checked as soon as the dialog opens, so a site that stopped opening shows up.
+        // https is tried first and plain http when https does not answer.
+        val untouched = !isNew && url == tile.url
+        if (!untouched) delay(900) // wait until typing pauses
+        check = SiteCheck.Checking
+        SiteDetector.detect(address)
+            .onSuccess { info ->
+                iconPng = info.icon
+                if (!titleEdited) title = info.title ?: UrlRules.hostOf(info.finalUrl).orEmpty()
+                check = SiteCheck.Found(
+                    info.title, info.finalUrl.takeIf { it.trimEnd('/') != info.openedUrl.trimEnd('/') },
+                    forAddress = address, openedUrl = info.openedUrl,
+                )
+            }
+            .onFailure { e -> iconPng = null; check = SiteCheck.Failed(e.message ?: e.javaClass.simpleName) }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(if (tile.isSite) Icons.Default.Language else Icons.Default.Apps, null) },
@@ -464,28 +522,97 @@ private fun SiteDialog(tile: Tile, isNew: Boolean, onDismiss: () -> Unit, onDone
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (tile.isSite) {
-                    OutlinedTextField(url, { url = it.trim(); error = null }, singleLine = true, label = { Text(tr("Адрес сайта", "Website address")) },
+                    OutlinedTextField(url, { Graph.controller.onAdminActivity(); url = it.trim(); error = null }, singleLine = true, label = { Text(tr("Адрес сайта", "Website address")) },
                         placeholder = { Text("https://example.com") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth())
+                    SiteCheckRow(check, iconBitmap ?: savedIcon.takeIf { check is SiteCheck.Idle })
                 }
-                OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(tr("Название на плитке", "Name on the tile")) },
-                    supportingText = { Text(tr("Можно оставить пустым", "May be left empty")) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(title, { Graph.controller.onAdminActivity(); title = it; titleEdited = it.isNotBlank() }, singleLine = true,
+                    label = { Text(tr("Название на плитке", "Name on the tile")) },
+                    supportingText = {
+                        Text(if (tile.isSite) tr("Подставляется с сайта; можно изменить", "Taken from the site; you can change it")
+                        else tr("Можно оставить пустым", "May be left empty"))
+                    }, modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 var u = url
+                var icon = tile.icon
                 if (tile.isSite) {
-                    if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
-                    val host = app.tabletkiosk.browser.UrlRules.hostOf(u)
-                    if (host == null || !host.contains('.') && host != "localhost") { error = tr("Проверьте адрес: например https://example.com", "Check the address: e.g. https://example.com"); return@TextButton }
+                    u = normalizeSiteUrl(url) ?: run { error = tr("Проверьте адрес: например https://example.com", "Check the address: e.g. https://example.com"); return@TextButton }
+                    // The site answered only on http: keep the address that works.
+                    (check as? SiteCheck.Found)?.let { f -> if (f.forAddress == u) u = f.openedUrl }
+                    iconPng?.let { png -> icon = TileIcons.save(ctx, tile.id, png) ?: icon }
+                    if (u != tile.url && iconPng == null) icon = "" // another site: the old icon does not fit
                 }
-                onDone(tile.copy(url = if (tile.isSite) u else tile.url, title = title.ifBlank { if (tile.isSite) app.tabletkiosk.browser.UrlRules.hostOf(u) ?: "" else tile.title }))
+                onDone(tile.copy(url = if (tile.isSite) u else tile.url, icon = icon,
+                    title = title.ifBlank { if (tile.isSite) UrlRules.hostOf(u) ?: "" else tile.title }))
             }) { Text(if (isNew) tr("Добавить", "Add") else tr("Готово", "Done")) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel")) } },
     )
+}
+
+private sealed interface SiteCheck {
+    data object Idle : SiteCheck
+    data object Checking : SiteCheck
+    data class Found(val title: String?, val redirectedTo: String?, val forAddress: String, val openedUrl: String) : SiteCheck
+    data class Failed(val reason: String) : SiteCheck
+}
+
+/** What happens to a site that only works on plain http. */
+private fun httpNote(openedUrl: String): String? = when {
+    !openedUrl.startsWith("http://") -> null
+    SiteDetector.isHttpLan(openedUrl) ->
+        if (Graph.config.current.bool("browser.allowHttpLan")) tr("Сайт работает по http (без шифрования)", "The site uses plain http (no encryption)")
+        else tr("Сайт работает только по http — при сохранении киоск разрешит HTTP в локальной сети", "The site only works on http — saving will allow HTTP on the local network")
+    else -> tr("Сайт без https — киоск открывает такие только в локальной сети", "The site has no https — the kiosk opens such sites only on the local network")
+}
+
+/** "example.com" → "https://example.com"; null when it does not look like a web address. */
+private fun normalizeSiteUrl(input: String): String? {
+    val u = input.trim().let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
+    val host = UrlRules.hostOf(u) ?: return null
+    return u.takeIf { host.contains('.') || host == "localhost" }
+}
+
+/** Result of opening the address from the tablet, under the address field. */
+@Composable
+private fun SiteCheckRow(check: SiteCheck, icon: androidx.compose.ui.graphics.ImageBitmap?) {
+    if (check is SiteCheck.Idle && icon == null) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            when {
+                check is SiteCheck.Checking -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                icon != null -> Image(icon, null, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+                check is SiteCheck.Failed -> Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
+                else -> Icon(Icons.Default.Language, null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            when (check) {
+                SiteCheck.Idle -> Text(tr("Иконка сайта", "Site icon"), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SiteCheck.Checking -> Text(tr("Открываю сайт с планшета…", "Opening the site from the tablet…"), fontSize = 14.sp)
+                is SiteCheck.Found -> {
+                    Text(tr("Сайт открывается", "The site opens") + (check.title?.let { " · $it" } ?: ""), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (icon == null) tr("Иконки у сайта нет — будет значок глобуса", "The site has no icon — a globe will be shown")
+                        else check.redirectedTo?.let { tr("Перенаправляет на ", "Redirects to ") + it } ?: tr("Название и иконка взяты с сайта", "Name and icon taken from the site"),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    httpNote(check.openedUrl)?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary) }
+                }
+                is SiteCheck.Failed -> {
+                    Text(tr("Не удалось открыть сайт с планшета", "Could not open the site from the tablet"), fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
+                    Text(check.reason + tr(". Плитку всё равно можно добавить.", ". You can still add the tile."), fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 /** App chooser with icons and search. */
@@ -501,7 +628,7 @@ fun AppPicker(onPick: (AppEntry) -> Unit, onDismiss: () -> Unit) {
         title = { Text(tr("Выберите приложение", "Choose an app")) },
         text = {
             Column {
-                OutlinedTextField(query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
+                OutlinedTextField(query, { Graph.controller.onAdminActivity(); query = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
                     placeholder = { Text(tr("Поиск", "Search")) }, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { system = !system }.padding(vertical = 4.dp)) {
                     Switch(system, { system = it }); Spacer(Modifier.width(8.dp)); Text(tr("Показать системные", "Show system apps"), fontSize = 14.sp)
@@ -537,11 +664,23 @@ fun WifiScreen(activity: KioskActivity, onClose: () -> Unit) {
     val state by Graph.state.state.collectAsStateWithLifecycle()
     val full = Graph.lockdown.isDeviceOwner
 
+    // Networks already saved on the tablet: SSID → network id (the device owner may read them; a light-mode
+    // app only sees its own suggestions, which the system joins by itself).
+    val saved = remember { mutableStateMapOf<String, Int>() }
+    fun refreshSaved() {
+        saved.clear()
+        @Suppress("DEPRECATION")
+        if (full) runCatching { wifi.configuredNetworks }.getOrNull()?.forEach { saved[it.SSID.trim('"')] = it.networkId }
+        else runCatching { wifi.networkSuggestions }.getOrNull()?.forEach { sg -> sg.ssid?.let { saved[it] = -1 } }
+    }
+    val current = state.wifiSsid.trim('"').takeIf { state.transport == "wifi" && it.isNotBlank() && it != "<unknown ssid>" }
+
     LaunchedEffect(Unit) {
         activity.requestRuntimePermissions(arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES, Manifest.permission.ACCESS_FINE_LOCATION))
         while (true) {
             @Suppress("DEPRECATION") runCatching { wifi.startScan() }
             delay(2500)
+            refreshSaved()
             val list = runCatching { wifi.scanResults }.getOrDefault(emptyList())
                 .filter { it.wifiSsid != null && it.SSID.isNotBlank() }
                 .groupBy { it.SSID }.map { (_, v) -> v.maxBy { it.level } }.sortedByDescending { it.level }
@@ -549,29 +688,66 @@ fun WifiScreen(activity: KioskActivity, onClose: () -> Unit) {
             delay(10_000)
         }
     }
+    // The network in use first, then saved ones, then the rest by signal.
+    val ordered = results.sortedWith(compareByDescending<ScanResult> { it.SSID == current }.thenByDescending { it.SSID in saved }.thenByDescending { it.level })
     Column(Modifier.fillMaxSize()) {
         SubHeader("Wi-Fi", onClose) {
             if (!full) TextButton(onClick = {
                 runCatching { activity.startActivity(Intent(AndroidSettings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) { Text(tr("Системная панель", "System panel")) }
         }
-        Text(
-            if (state.transport == "wifi") tr("Подключено: ${state.wifiSsid} · ${state.ip}", "Connected: ${state.wifiSsid} · ${state.ip}") else tr("Не подключено к Wi-Fi", "Not connected to Wi-Fi"),
-            modifier = Modifier.padding(horizontal = 32.dp), fontWeight = FontWeight.Medium,
-        )
+        if (current == null) {
+            Text(tr("Сейчас планшет не подключён к Wi-Fi", "The tablet is not connected to Wi-Fi now"),
+                modifier = Modifier.padding(horizontal = 32.dp), fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
+        }
         if (results.isEmpty()) {
             Text(tr("Поиск сетей… Если список пуст, нужен доступ к устройствам поблизости или к местоположению.",
                 "Scanning… If the list stays empty, nearby devices or location access is needed."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
         }
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-            items(results, key = { it.BSSID }) { r ->
-                Row(Modifier.fillMaxWidth().clickable { connecting = r }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.SSID, Modifier.weight(1f))
-                    Text("${r.level} dBm" + if (isSecure(r)) " · 🔒" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(ordered, key = { it.BSSID }) { r ->
+                val isCurrent = r.SSID == current
+                val savedId = saved[r.SSID]
+                val bars = runCatching { wifi.calculateSignalLevel(r.level) * 4 / wifi.maxSignalLevel.coerceAtLeast(1) }.getOrDefault(2)
+                Card(
+                    Modifier.fillMaxWidth().clickable {
+                        when {
+                            isCurrent -> Graph.controller.toast(tr("Уже подключено к ${r.SSID}", "Already connected to ${r.SSID}"))
+                            savedId != null && savedId >= 0 -> connectSaved(wifi, r.SSID, savedId)
+                            savedId != null -> Graph.controller.toast(tr("Сеть сохранена, система подключится к ней сама", "The network is saved; the system joins it by itself"))
+                            else -> connecting = r
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(wifiBarsIcon(bars), null, tint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.SSID, fontSize = 17.sp, fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(
+                                when {
+                                    isCurrent -> tr("Подключено", "Connected") + (state.ip.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                                    savedId != null -> tr("Сохранена · нажмите, чтобы подключиться", "Saved · tap to connect")
+                                    isSecure(r) -> tr("Защищена паролем", "Password protected")
+                                    else -> tr("Открытая сеть", "Open network")
+                                },
+                                fontSize = 13.sp,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        when {
+                            isCurrent -> Icon(Icons.Default.CheckCircle, tr("Подключено", "Connected"), tint = MaterialTheme.colorScheme.primary)
+                            isSecure(r) -> Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
     connecting?.let { r ->
@@ -580,7 +756,7 @@ fun WifiScreen(activity: KioskActivity, onClose: () -> Unit) {
             onDismissRequest = { connecting = null },
             title = { Text(r.SSID) },
             text = {
-                if (isSecure(r)) OutlinedTextField(password, { password = it }, singleLine = true, label = { Text(tr("Пароль", "Password")) },
+                if (isSecure(r)) OutlinedTextField(password, { Graph.controller.onAdminActivity(); password = it }, singleLine = true, label = { Text(tr("Пароль", "Password")) },
                     visualTransformation = PasswordVisualTransformation())
                 else Text(tr("Открытая сеть", "Open network"))
             },
@@ -593,6 +769,23 @@ fun WifiScreen(activity: KioskActivity, onClose: () -> Unit) {
             dismissButton = { TextButton(onClick = { connecting = null }) { Text(tr("Отмена", "Cancel")) } },
         )
     }
+}
+
+private fun wifiBarsIcon(bars: Int): ImageVector = when (bars.coerceIn(0, 4)) {
+    4 -> Icons.Default.SignalWifi4Bar
+    3 -> Icons.Default.NetworkWifi3Bar
+    2 -> Icons.Default.NetworkWifi2Bar
+    1 -> Icons.Default.NetworkWifi1Bar
+    else -> Icons.Default.SignalWifi0Bar
+}
+
+/** A network already saved on the tablet (full mode): no password needed. */
+@SuppressLint("MissingPermission")
+@Suppress("DEPRECATION")
+private fun connectSaved(wifi: WifiManager, ssid: String, networkId: Int) {
+    val ok = wifi.enableNetwork(networkId, true)
+    Graph.log.log(if (ok) Level.INFO else Level.WARNING, "network", "wifi_connect", "Wi-Fi $ssid (saved): ${if (ok) "connecting" else "failed"}")
+    Graph.controller.toast(if (ok) tr("Подключение к $ssid…", "Connecting to $ssid…") else tr("Не удалось подключиться", "Could not connect"))
 }
 
 private fun isSecure(r: ScanResult) = r.capabilities.contains("WPA") || r.capabilities.contains("SAE") || r.capabilities.contains("WEP")
@@ -680,7 +873,7 @@ fun ConfigScreen(activity: KioskActivity, onClose: () -> Unit) {
             }) { Text(tr("Экспортировать в файл", "Export to a file")) }
             Text(tr("Импорт по адресу HTTPS", "Import from an HTTPS address"), fontWeight = FontWeight.Medium)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(url, { url = it.trim() }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(url, { Graph.controller.onAdminActivity(); url = it.trim() }, singleLine = true, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 FilledTonalButton(onClick = {
                     scope.launch {

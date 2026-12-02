@@ -29,9 +29,22 @@ class WatchService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindow(pkg, event)
             AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED,
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
-            -> if (pkg != packageName) Graph.controller.onAppActivity(pkg)
+            -> {
+                // Taps in the kiosk's own dialogs and typing on the on-screen keyboard happen in other
+                // windows than the admin screen, so the activity's touch handler does not see them;
+                // without this the admin panel closed for inactivity in the middle of typing.
+                val ui = Graph.controller.state
+                val adminOpen = ui.admin != null || ui.pinPrompt
+                if (adminOpen && (pkg == packageName || pkg == keyboardPackage())) Graph.controller.onAdminActivity()
+                else if (pkg != packageName) Graph.controller.onAppActivity(pkg)
+            }
         }
     }
+
+    /** Package of the current on-screen keyboard. */
+    private fun keyboardPackage(): String? =
+        android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.substringBefore('/')
 
     private fun onWindow(pkg: String, event: AccessibilityEvent) {
         Graph.state.setForeground(pkg)

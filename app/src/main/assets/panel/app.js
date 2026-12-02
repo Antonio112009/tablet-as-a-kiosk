@@ -324,7 +324,7 @@ async function overview(main) {
     rows.push(navRow('lock', 'Включить киоск снова', 'Администратор разблокировал планшет на планшете. Вернуть блокировку сейчас.', () => command('lockKiosk', {}, 'Киоск заблокирован').then(() => route())));
   }
   rows.push(navRow('refresh', 'Обновить страницу', 'Загрузить сайт заново, если он завис или показывает старое.', () => command('reload', {}, 'Страница обновляется')));
-  rows.push(navRow('restart', 'Начать заново для следующего посетителя', 'Стереть всё, что ввёл посетитель, и открыть стартовую страницу.', () => command('resetSession', {}, 'Сеанс сброшен')));
+  rows.push(navRow('restart', 'Начать заново для следующего посетителя', 'Стереть всё, что ввёл посетитель, и вернуться к началу: к плиткам или к первой странице сайта.', () => command('resetSession', {}, 'Сеанс сброшен')));
   rows.push(s.screenOn
     ? navRow('screen', 'Погасить экран', 'В полном режиме экран гаснет сразу; в облегчённом — затемняется.', () => command('screenOff', {}, 'Экран погашен').then(() => setTimeout(route, 1500)))
     : navRow('screen', 'Включить экран', 'Разбудить планшет. Если он спит от батареи, команда до него не дойдёт.', () => command('screenOn', {}, 'Экран включён').then(() => setTimeout(route, 1500))));
@@ -541,7 +541,8 @@ async function tilesEditor(main) {
       h('button', { class: 'primary', onclick: saveTiles, disabled: !tiles.length }, S.save)) : null);
   }
   function tileRow(t, i) {
-    const pic = t.type === 'app' ? h('img', { src: `/api/v1/apps/${encodeURIComponent(t.packageName)}/icon`, alt: '' }) : badge('globe');
+    const pic = t.type === 'app' ? h('img', { src: `/api/v1/apps/${encodeURIComponent(t.packageName)}/icon`, alt: '' })
+      : t.icon ? h('img', { src: `/api/v1/tiles/icons/${encodeURIComponent(t.icon)}`, alt: '' }) : badge('globe');
     const sub = (t.type === 'site' ? L('Сайт · ', 'Website · ') + t.url : L('Приложение · ', 'App · ') + t.packageName) + (tiles.length === 1 ? L(' · открывается сразу', ' · opens directly') : '');
     return h('div', { class: 'tile-card' }, pic,
       h('div', { class: 'grow', onclick: () => t.type === 'site' && siteDialog(t) }, h('div', { class: 'title' }, t.title || t.url || t.packageName), h('div', { class: 'desc muted small' }, sub)),
@@ -549,19 +550,70 @@ async function tilesEditor(main) {
       h('button', { class: 'icon-btn ghost', title: 'Ниже', disabled: i === tiles.length - 1, onclick: () => { [tiles[i + 1], tiles[i]] = [tiles[i], tiles[i + 1]]; render(); } }, icon('down')),
       h('button', { class: 'icon-btn ghost danger', title: S.del, onclick: () => { tiles.splice(i, 1); render(); } }, icon('delete')));
   }
+  function normalizeSite(value) {
+    let u = value.trim();
+    if (u && !/^https?:\/\//.test(u)) u = 'https://' + u;
+    let host = '';
+    try { host = new URL(u).hostname; } catch (_) { host = ''; }
+    return host && (host.includes('.') || host === 'localhost') ? { url: u, host } : null;
+  }
+  /** What happens to a site that only works on plain http. */
+  function httpNote(r) {
+    if (!r.openedUrl.startsWith('http://')) return '';
+    if (!r.httpLan) return T('Сайт без https — киоск открывает такие только в локальной сети');
+    return r.httpLanAllowed ? T('Сайт работает по http (без шифрования)') : T('Сайт работает только по http — при сохранении киоск разрешит HTTP в локальной сети');
+  }
   function siteDialog(existing) {
     dialog(existing ? 'Сайт' : 'Новый сайт', (d, close) => {
+      const tileId = existing ? existing.id : id();
       const url = h('input', { type: 'url', placeholder: 'https://example.com', value: existing ? existing.url : '' });
       const title = h('input', { type: 'text', value: existing ? existing.title : '' });
       const err = h('div', { class: 'error' });
-      d.append(h('label', { class: 'field' }, h('span', {}, 'Адрес сайта'), url), h('label', { class: 'field' }, h('span', {}, 'Название на плитке (можно оставить пустым)'), title), err,
+      const check = h('div', { class: 'site-check' });
+      // A name typed by hand is never replaced by the detected one.
+      let titleEdited = !!(existing && existing.title);
+      let iconName = existing ? existing.icon || '' : '';
+      let seq = 0;
+      let found = null; // { forAddress, openedUrl } of the last successful check
+      title.addEventListener('input', () => { titleEdited = title.value.trim() !== ''; });
+      const showCheck = (kind, pic, line1, line2) => fill(check, kind ? h('div', { class: 'site-check-row ' + kind },
+        h('div', { class: 'pic' }, pic), h('div', { class: 'grow' }, h('div', {}, line1), line2 ? h('div', { class: 'muted small' }, line2) : null)) : null);
+      if (existing && existing.icon) showCheck('ok', h('img', { src: `/api/v1/tiles/icons/${encodeURIComponent(existing.icon)}`, alt: '' }), 'Иконка сайта');
+      async function detect() {
+        const n = normalizeSite(url.value);
+        const mine = ++seq;
+        found = null;
+        if (!n) { showCheck(null); return; }
+        // The tablet tries https first and plain http when https does not answer.
+        showCheck('busy', h('span', { class: 'spinner' }), 'Открываю сайт с планшета…');
+        try {
+          const r = await api('/api/v1/site-info', { method: 'POST', body: { url: n.url, tileId } });
+          if (mine !== seq) return; // the address changed meanwhile
+          found = { forAddress: n.url, openedUrl: r.openedUrl };
+          iconName = r.icon || '';
+          if (!titleEdited) title.value = r.title || n.host;
+          showCheck('ok', r.icon ? h('img', { src: `/api/v1/tiles/icons/${encodeURIComponent(r.icon)}`, alt: '' }) : icon('globe'),
+            T('Сайт открывается') + (r.title ? ' · ' + r.title : ''),
+            [r.icon ? (r.finalUrl.replace(/\/$/, '') !== r.openedUrl.replace(/\/$/, '') ? L('Перенаправляет на ', 'Redirects to ') + r.finalUrl : T('Название и иконка взяты с сайта'))
+              : T('Иконки у сайта нет — будет значок глобуса'), httpNote(r)].filter(Boolean).join('. '));
+        } catch (e) {
+          if (mine !== seq) return;
+          iconName = '';
+          showCheck('bad', icon('warning'), 'Не удалось открыть сайт с планшета', e.message + L('. Плитку всё равно можно добавить.', '. You can still add the tile.'));
+        }
+      }
+      url.addEventListener('input', () => { clearTimeout(url.timer); url.timer = setTimeout(detect, 900); });
+      if (existing) detect(); // a site that stopped opening shows up right away
+      d.append(h('label', { class: 'field' }, h('span', {}, 'Адрес сайта'), url), check,
+        h('label', { class: 'field' }, h('span', {}, 'Название на плитке'), title, h('span', { class: 'muted small' }, 'Подставляется с сайта; можно изменить')), err,
         h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel), h('button', { class: 'primary', onclick: () => {
-          let u = url.value.trim();
-          if (u && !/^https?:\/\//.test(u)) u = 'https://' + u;
-          let host = '';
-          try { host = new URL(u).hostname; } catch (_) { host = ''; }
-          if (!host || !host.includes('.') && host !== 'localhost') { err.textContent = T('Проверьте адрес: например https://example.com'); return; }
-          if (existing) { existing.url = u; existing.title = title.value.trim() || host; } else tiles.push({ id: id(), type: 'site', title: title.value.trim() || host, url: u });
+          const n = normalizeSite(url.value);
+          if (!n) { err.textContent = T('Проверьте адрес: например https://example.com'); return; }
+          // The site answered only on http: keep the address that works.
+          if (found && found.forAddress === n.url) n.url = found.openedUrl;
+          const name = title.value.trim() || n.host;
+          if (existing) Object.assign(existing, { url: n.url, title: name, icon: iconName });
+          else tiles.push({ id: tileId, type: 'site', title: name, url: n.url, icon: iconName });
           close(); render();
         } }, existing ? S.done : S.add)));
       setTimeout(() => url.focus(), 50);
@@ -634,7 +686,7 @@ function exitEditor(main, data) {
           h('div', { class: 'muted small' }, 'Одним пальцем посетители листают страницу, поэтому жест лучше делать двумя пальцами: так он не сработает случайно.')),
         segmented([[1, '1 палец'], [2, '2 пальца'], [3, '3 пальца']], v('exit.swipes.fingers'), (x) => set('exit.swipes.fingers', x)),
         line('Сколько раз провести', step('exit.swipes.count', ''))]),
-      card(navRow('password', 'Сменить PIN', '6–12 цифр, не 000000 и не 123456', () => pinDialog()),
+      card(navRow('password', 'Сменить PIN', '4–12 цифр, не 1111 и не 1234', () => pinDialog()),
         h('div', { class: 'set-row' }, h('div', { class: 'grow' }, 'Закрывать ввод PIN через'), step('exit.pinPromptTimeoutSec', 'с', 5))));
   }
   draw();
@@ -642,7 +694,7 @@ function exitEditor(main, data) {
 
 function pinDialog() {
   dialog('Новый PIN', (d, close) => {
-    const pin = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: '6–12 цифр' });
+    const pin = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: '4–12 цифр' });
     const again = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: 'Повторите PIN' });
     const err = h('div', { class: 'error' });
     d.append(pin, h('div', { class: 'gap' }), again, err, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel),

@@ -2,6 +2,9 @@ package app.tabletkiosk.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -145,7 +148,7 @@ fun PinSetup(title: String, onDone: (String) -> Unit, onCancel: (() -> Unit)?) {
     PinPadLayout(
         title = if (first == null) title else tr("Повторите PIN", "Repeat the PIN"),
         dots = pin.length,
-        message = error ?: tr("От 6 до 12 цифр, не 000000 и не 123456", "6 to 12 digits, not 000000 or 123456"),
+        message = error ?: tr("От 4 до 12 цифр, не 1111 и не 1234", "4 to 12 digits, not 1111 or 1234"),
         enabled = true,
         onDigit = { d -> if (pin.length < 12) { pin += d; error = null } },
         onBackspace = { pin = pin.dropLast(1) },
@@ -154,7 +157,7 @@ fun PinSetup(title: String, onDone: (String) -> Unit, onCancel: (() -> Unit)?) {
             if (f == null) {
                 when (Graph.secrets.validatePinFormat(pin)) {
                     null -> { first = pin; pin = "" }
-                    "length" -> { error = tr("Нужно от 6 до 12 цифр", "6 to 12 digits are required"); pin = "" }
+                    "length" -> { error = tr("Нужно от 4 до 12 цифр", "4 to 12 digits are required"); pin = "" }
                     else -> { error = tr("Слишком простой PIN", "PIN is too simple"); pin = "" }
                 }
             } else if (f == pin) {
@@ -178,40 +181,47 @@ private fun PinPadLayout(
     onOk: () -> Unit,
     onCancel: (() -> Unit)?,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+    // A landscape tablet is only ~600 dp high: smaller keys so that the whole pad, "Cancel" included, fits.
+    val compact = LocalConfiguration.current.screenHeightDp < 720
+    val key = if (compact) 64.dp else 84.dp
+    val gap = if (compact) 10.dp else 16.dp
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = if (compact) 8.dp else 24.dp),
+    ) {
         Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(20.dp)) {
             repeat(dots) { Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White)) }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
         Text(message ?: " ", color = Color(0xFFFFB4A9), fontSize = 15.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 18.dp))
         val rows = listOf("123", "456", "789")
         for (r in rows) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { r.forEach { d -> Key(d.toString(), enabled) { onDigit(d) } } }
-            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) { r.forEach { d -> Key(d.toString(), enabled, key) { onDigit(d) } } }
+            Spacer(Modifier.height(gap))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Surface(Modifier.size(84.dp).clip(CircleShape).clickable(enabled) { onBackspace() }, color = Color.Transparent) {
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Surface(Modifier.size(key).clip(CircleShape).clickable(enabled) { onBackspace() }, color = Color.Transparent) {
                 Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.Backspace, tr("Стереть", "Delete"), tint = Color.White) }
             }
-            Key("0", enabled) { onDigit('0') }
-            Surface(Modifier.size(84.dp).clip(CircleShape).clickable(enabled) { onOk() }, color = MaterialTheme.colorScheme.primary) {
+            Key("0", enabled, key) { onDigit('0') }
+            Surface(Modifier.size(key).clip(CircleShape).clickable(enabled) { onOk() }, color = MaterialTheme.colorScheme.primary) {
                 Box(contentAlignment = Alignment.Center) { Text("OK", color = Color.White, fontSize = 22.sp) }
             }
         }
         if (onCancel != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
             TextButton(onClick = onCancel) { Text(tr("Отмена", "Cancel"), color = Color(0xFFB0B8C4), fontSize = 18.sp) }
         }
     }
 }
 
 @Composable
-private fun Key(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun Key(label: String, enabled: Boolean, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Surface(
-        Modifier.size(84.dp).clip(CircleShape).clickable(enabled, onClick = onClick),
+        Modifier.size(size).clip(CircleShape).clickable(enabled, onClick = onClick),
         color = Color(0x26FFFFFF), shape = RoundedCornerShape(50),
     ) {
         Box(contentAlignment = Alignment.Center) { Text(label, color = if (enabled) Color.White else Color(0x66FFFFFF), fontSize = 30.sp) }

@@ -873,6 +873,44 @@
      }
     ]
    }
+  },
+  "/site-info": {
+   "post": {
+    "summary": "Open a website from the tablet for a new site tile: its name, icon (saved for the tile) and the address after redirects",
+    "description": "Token level: admin. Body: {\"url\": \"https://…\", \"tileId\": \"…\"}. Returns {finalUrl, title, icon}; 400 if the site does not open.",
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "400": {
+      "description": "The site did not open"
+     }
+    }
+   }
+  },
+  "/tiles/icons/{name}": {
+   "get": {
+    "summary": "Website icon of a tile (Tile.icon) as PNG",
+    "description": "Token level: read",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "PNG image"
+     },
+     "404": {
+      "description": "No such icon"
+     }
+    }
+   }
   }
  }
 }

@@ -1,6 +1,5 @@
 package app.tabletkiosk.ui
 
-import android.graphics.drawable.Drawable
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -46,6 +45,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,7 +107,7 @@ fun KioskRoot(activity: KioskActivity) {
                     }
                     if (ui.lowBatteryBanner) Banner(tr("Низкий заряд: ${device.batteryPercent}%", "Low battery: ${device.batteryPercent}%"), Color(0xFF8A5A00))
                     if (ui.safeMode) Banner(tr("Безопасная конфигурация после сбоев", "Safe configuration after crashes"), Color(0xFF5A3A8A))
-                    if (ui.unlocked) Banner(tr("Киоск снят администратором", "Kiosk unlocked by the administrator"), Color(0xFF1C4E8A))
+                    if (ui.unlocked) Banner(tr("Киоск выключен", "The kiosk is off"), Color(0xFF1C4E8A))
                 }
                 ui.toast?.let { Toast(it, Modifier.align(Alignment.BottomCenter)) }
                 if (ui.appUnavailable) {
@@ -113,6 +123,7 @@ fun KioskRoot(activity: KioskActivity) {
                 }
                 AnimatedVisibility(ui.screensaver, enter = fadeIn(), exit = fadeOut()) { Screensaver(cfg) }
                 if (ui.dimmed) Box(Modifier.fillMaxSize().background(Color.Black))
+                if (ui.unlocked && ui.reenableOffer && ui.admin == null && !ui.pinPrompt) KioskOffScreen(ui.relockAt)
                 if (ui.pinPrompt) PinPrompt(setup = ui.pinSetupRequired)
                 if (ui.admin != null) AdminPanel(activity, ui.admin!!)
                 if (ui.gestureTest) GestureTestScreen()
@@ -144,16 +155,96 @@ private fun SiteLayer(activity: KioskActivity, cfg: Config, br: BrowserState) {
         }
         br.error?.let { err ->
             val title = if (err.kind == ErrorKind.OFFLINE) cfg.str("ui.text.offline").ifBlank { tr("Нет связи", "No connection") }
-            else cfg.str("ui.text.unavailable").ifBlank { tr("Сервис временно недоступен", "Service temporarily unavailable") }
+            else cfg.str("ui.text.unavailable").ifBlank { tr("Сайт сейчас не отвечает", "The site is not responding") }
             ErrorScreen(
                 if (err.kind == ErrorKind.OFFLINE) Icons.Default.WifiOff else Icons.Default.CloudOff,
-                title, tr("Пробуем подключиться…", "Trying to reconnect…"), "${shortTime(err.at)} · ${err.code}",
+                title, tr("Пробуем подключиться…", "Trying to reconnect…"),
+                listOfNotNull(app.tabletkiosk.browser.UrlRules.hostOf(br.url.ifEmpty { Graph.controller.startUrlForCurrent() }), errorReason(err.code), shortTime(err.at))
+                    .joinToString(" · ") + " · ${err.code}",
             )
         }
         if (br.loading && br.error == null && br.url.isNotEmpty()) {
             Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
         }
     }
+}
+
+/**
+ * The kiosk app was opened while the kiosk is turned off: a calm full screen instead of a dialog over
+ * the dimmed tiles. Turning it back on needs no PIN (it only adds protection); the desktop and the tiles
+ * stay one tap away for whoever just wants to use the tablet.
+ */
+@Composable
+private fun KioskOffScreen(relockAt: Long) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(relockAt) { while (true) { delay(10_000); now = System.currentTimeMillis() } }
+    val minutes = ((relockAt - now + 59_999) / 60_000).coerceAtLeast(1)
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF13233A), Color(0xFF0E141C))))
+            .clickable(enabled = true, onClick = {}),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.widthIn(max = 440.dp).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(104.dp).clip(CircleShape).background(Color(0x264D8DFF)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.LockOpen, null, tint = Color(0xFF8CB8FF), modifier = Modifier.size(52.dp))
+            }
+            Spacer(Modifier.height(28.dp))
+            Text(tr("Киоск выключен", "The kiosk is off"), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                tr("Планшет сейчас работает как обычный: рабочий стол, приложения и настройки доступны.",
+                    "The tablet works as an ordinary one now: the desktop, apps and settings are available."),
+                color = Color(0xFFB7C0CC), fontSize = 18.sp, textAlign = TextAlign.Center, lineHeight = 26.sp,
+            )
+            Spacer(Modifier.height(18.dp))
+            Surface(shape = RoundedCornerShape(20.dp), color = Color(0x1AFFFFFF)) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (relockAt > 0) Icons.Default.Schedule else Icons.Default.PauseCircle, null, tint = Color(0xFFB7C0CC), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (relockAt > 0) tr("Включится сам через $minutes мин", "Turns itself back on in $minutes min")
+                        else tr("Выключен надолго", "Off for a long time"),
+                        color = Color(0xFFDCE3EC), fontSize = 15.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(36.dp))
+            Button(
+                onClick = { Graph.controller.relock() },
+                modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(20.dp),
+            ) {
+                Icon(Icons.Default.Lock, null)
+                Spacer(Modifier.width(10.dp))
+                Text(tr("Включить киоск", "Turn the kiosk on"), fontSize = 20.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { Graph.controller.dismissReenableOffer(); Graph.lockdown.openDesktop() },
+                modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                border = BorderStroke(1.dp, Color(0x55FFFFFF)),
+            ) {
+                Icon(Icons.Default.Home, null)
+                Spacer(Modifier.width(10.dp))
+                Text(tr("Открыть рабочий стол", "Open the desktop"), fontSize = 18.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = { Graph.controller.dismissReenableOffer() }) {
+                Text(tr("Показать плитки", "Show the tiles"), color = Color(0xFF9AA4B2), fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+/** What went wrong, in words, for the small line under an error page. */
+private fun errorReason(code: String): String = when {
+    code == "net_${android.webkit.WebViewClient.ERROR_CONNECT}" -> tr("не удалось подключиться к сайту", "could not connect to the site")
+    code == "net_${android.webkit.WebViewClient.ERROR_HOST_LOOKUP}" -> tr("адрес сайта не найден", "site address not found")
+    code == "net_${android.webkit.WebViewClient.ERROR_TIMEOUT}" || code == "timeout" -> tr("сайт долго не отвечает", "the site takes too long to answer")
+    code.startsWith("ssl_") -> tr("ошибка сертификата сайта", "site certificate error")
+    code.startsWith("http_") -> tr("ошибка на стороне сайта", "error on the site's side") + " (" + code.removePrefix("http_") + ")"
+    else -> code
 }
 
 @Composable
@@ -279,8 +370,9 @@ private fun HomeScreen(cfg: Config, ui: UiState, battery: Int) {
 private fun TileCard(t: Tile, size: androidx.compose.ui.unit.Dp) {
     val ctx = LocalContext.current
     val installed = remember(t.packageName) { t.isSite || runCatching { ctx.packageManager.getApplicationInfo(t.packageName, 0) }.isSuccess }
-    val icon: Drawable? = remember(t.packageName, t.icon) {
-        if (t.isApp) runCatching { ctx.packageManager.getApplicationIcon(t.packageName) }.getOrNull() else null
+    val icon: androidx.compose.ui.graphics.ImageBitmap? = remember(t.packageName, t.icon) {
+        if (t.isApp) runCatching { ctx.packageManager.getApplicationIcon(t.packageName).toBitmap(192, 192).asImageBitmap() }.getOrNull()
+        else app.tabletkiosk.browser.TileIcons.file(ctx, t)?.let { android.graphics.BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
     }
     val title = t.title.ifBlank { if (t.isApp) InstalledApps.label(ctx, t.packageName) else t.url.removePrefix("https://").substringBefore('/') }
     Surface(
@@ -290,7 +382,7 @@ private fun TileCard(t: Tile, size: androidx.compose.ui.unit.Dp) {
     ) {
         Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (icon != null) {
-                Image(icon.toBitmap(192, 192).asImageBitmap(), null, Modifier.size(size * 0.38f), alpha = if (installed) 1f else 0.35f)
+                Image(icon, null, Modifier.size(size * 0.38f).clip(RoundedCornerShape(16.dp)), alpha = if (installed) 1f else 0.35f)
             } else {
                 Icon(Icons.Default.Language, null, tint = Color.White, modifier = Modifier.size(size * 0.32f))
             }

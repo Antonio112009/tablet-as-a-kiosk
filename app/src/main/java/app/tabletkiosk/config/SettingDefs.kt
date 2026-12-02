@@ -206,8 +206,8 @@ object Settings {
             // A.3 Browser
             section = Section.BROWSER
             add("browser.allowedUrls", SType.StrList, emptyList<String>(), "Разрешённые адреса", "Allowed addresses",
-                "Например shop.example.com, *.example.com, example.com/menu/*. Узел стартового адреса разрешён всегда",
-                "E.g. shop.example.com, *.example.com, example.com/menu/*. The start address host is always allowed",
+                "Например shop.example.com, *.example.com, example.com/menu/*. Сайты из плиток разрешены всегда, их сюда добавлять не нужно",
+                "E.g. shop.example.com, *.example.com, example.com/menu/*. Sites from the tiles are always allowed; no need to add them",
                 basic = true, ha = Ha.NEVER)
             add("browser.strictFrames", SType.Bool, false, "Список адресов и для вложенных окон", "Apply the list to frames too",
                 ha = Ha.NEVER)
@@ -225,7 +225,7 @@ object Settings {
             add("browser.cameraEnabled", SType.Bool, false, "Камера для сайта", "Camera for the site", basic = true, ha = Ha.NEVER)
             add("browser.microphoneEnabled", SType.Bool, false, "Микрофон для сайта", "Microphone for the site", basic = true, ha = Ha.NEVER)
             add("browser.mediaOrigins", SType.StrList, emptyList<String>(), "Адреса с доступом к камере и микрофону",
-                "Addresses allowed camera and microphone", "Пусто: узел стартового адреса", "Empty: the start address host",
+                "Addresses allowed camera and microphone", "Пусто: сайты из плиток", "Empty: the sites from the tiles",
                 basic = true, ha = Ha.NEVER)
             add("browser.photoCapture", SType.Bool, false, "Снимок камерой в формах", "Camera photo in upload forms")
             add("browser.loadTimeoutSec", SType.IntR(10, 120, unit = SECONDS), 30, "Тайм-аут загрузки", "Load timeout")
@@ -240,7 +240,7 @@ object Settings {
             add("idle.timeoutSec", SType.IntR(15, 3600, unit = SECONDS), 120, "Простой до предупреждения", "Idle time before warning",
                 basic = true, ha = Ha.YES)
             add("idle.countdownSec", SType.IntR(5, 60, unit = SECONDS), 15, "Обратный отсчёт", "Countdown", basic = true, ha = Ha.YES)
-            add("idle.skipOnStartPage", SType.Bool, true, "Не спрашивать на стартовой странице", "Skip the warning on the start page")
+            add("idle.skipOnStartPage", SType.Bool, true, "Не спрашивать на первой странице сайта", "Skip the warning on the site's first page")
             add("idle.pauseDuringMedia", SType.Bool, true, "Пауза, пока идёт видео или работает камера", "Pause while media or camera is active")
             add("idle.resetOnWake", SType.Bool, false, "Сбрасывать при пробуждении экрана", "Reset when the screen wakes", ha = Ha.YES)
             add("idle.clearCookies", SType.Bool, true, "Очищать cookies", "Clear cookies", basic = true)

@@ -9,6 +9,7 @@ import app.tabletkiosk.browser.BrowserController
 import app.tabletkiosk.commands.CommandBus
 import app.tabletkiosk.config.ConfigRepository
 import app.tabletkiosk.config.Source
+import app.tabletkiosk.browser.TileHealth
 import app.tabletkiosk.core.randomId
 import app.tabletkiosk.lockdown.Lockdown
 import app.tabletkiosk.log.EventLog
@@ -138,6 +139,7 @@ object Graph {
         controller.start()
         power.start()
         alerts.start()
+        TileHealth.start(io)
 
         recordStart(prefs)
         importProvisionedConfig()
@@ -205,6 +207,11 @@ object Graph {
             lockdown.applyPolicies(config.current)
         }
         if (changes.containsKey("network.bluetooth")) lockdown.applyBluetooth(config.current)
+        if (changes.containsKey("tiles")) {
+            TileHealth.checkSoon()
+            // An automatic fix (http for a local site) must not pull the visitor out of the site.
+            if (source != Source.SYSTEM) controller.onTilesChanged()
+        }
         if (changes.keys.any { it.startsWith("log.verbose") }) {
             TechLog.verboseUntil = if (config.current.bool("log.verbose")) System.currentTimeMillis() + 3_600_000 else 0
         }

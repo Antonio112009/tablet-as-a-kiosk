@@ -233,3 +233,10 @@ dialog .actions { display: flex; gap: 10px; justify-content: flex-end; margin-to
 .gap { height: 10px; }
 .login-lang { position: absolute; top: 12px; right: 12px; }
 .lang-btn { gap: 6px; }
+.site-check-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface2); margin: 4px 0 10px; }
+.site-check-row .pic { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; flex: none; }
+.site-check-row .pic img { width: 40px; height: 40px; border-radius: 8px; }
+.site-check-row.bad { color: var(--bad); }
+.site-check-row.ok .pic svg.icon { color: var(--accent); }
+.spinner { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

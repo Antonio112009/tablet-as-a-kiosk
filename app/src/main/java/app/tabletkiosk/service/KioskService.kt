@@ -156,6 +156,8 @@ class BootReceiver : BroadcastReceiver() {
             Graph.mqttEvent("updateInstalled", mapOf("version" to Graph.state.systemInfo().appVersion))
         }
         KioskService.start(context)
+        // Turned off "for a long time": the tablet starts as an ordinary tablet.
+        if (Graph.lockdown.unlockedLong) return
         val i = Intent(context, KioskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(i) }
     }

@@ -22,11 +22,11 @@ import javax.crypto.spec.PBEKeySpec
 
 enum class TokenLevel { READ, CONTROL, ADMIN }
 
-/** PIN format (spec 12.2): 6–12 digits, no trivial sequences. */
+/** PIN format (spec 12.2): 4–12 digits, no trivial sequences. Wrong attempts lock the entry. */
 object PinRules {
     fun problem(pin: String): String? = when {
         pin.isEmpty() || !pin.all { it.isDigit() } -> "digits"
-        pin.length < 6 || pin.length > 12 -> "length"
+        pin.length < 4 || pin.length > 12 -> "length"
         pin.toSet().size == 1 -> "simple"
         pin.zipWithNext().all { (a, b) -> b - a == 1 } || pin.zipWithNext().all { (a, b) -> a - b == 1 } -> "simple"
         else -> null

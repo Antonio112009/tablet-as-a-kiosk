@@ -27,6 +27,8 @@ enum class AdminScreen { OVERVIEW, SETTINGS, STATUS, LOG }
 data class VisitorMessage(val text: String, val dismissible: Boolean, val until: Long = 0)
 
 data class UiState(
+    /** The kiosk app was opened while the kiosk is turned off: ask whether to turn it back on. */
+    val reenableOffer: Boolean = false,
     val surface: Surface = Surface.HOME,
     val siteTileId: String? = null,
     val appTileId: String? = null,
@@ -100,6 +102,8 @@ class KioskController(private val context: Context) {
     fun expectReturn(reason: String) { expectedReturn = reason }
 
     fun start() {
+        // Turned off "for a long time" before a restart or reboot: it stays off.
+        if (Graph.lockdown.unlockedLong) _ui.update { it.copy(unlocked = true, relockAt = 0) }
         tickJob?.cancel()
         tickJob = scope.launch {
             while (isActive) {
@@ -303,13 +307,20 @@ class KioskController(private val context: Context) {
     }
 
     fun home() {
+        Graph.browser.leave()
         _ui.update { it.copy(surface = Surface.HOME, siteTileId = null, appTileId = null, appUnavailable = false) }
         if (cfg.tiles.size == 1 && cfg.bool("home.autoOpenSingleTile") && cfg.tiles[0].isSite) openTile(cfg.tiles[0].id, fromStart = true)
+    }
+
+    /** Tiles were edited (on the tablet or remotely): with several tiles, show the visitor the choice. */
+    fun onTilesChanged() {
+        if (state.surface == Surface.SITE && cfg.tiles.size > 1) home()
     }
 
     fun openTile(id: String, fromStart: Boolean = false): Boolean {
         val tile = cfg.tiles.firstOrNull { it.id == id } ?: return false
         return if (tile.isSite) {
+            if (state.siteTileId != tile.id) Graph.browser.leave() // no error page of the previous site
             _ui.update { it.copy(surface = Surface.SITE, siteTileId = tile.id, appTileId = null) }
             Graph.browser.load(tile.url)
             true
@@ -359,7 +370,12 @@ class KioskController(private val context: Context) {
      * Called when the kiosk window comes back while an app tile was in front: the app was
      * closed, crashed or the visitor pressed Back (spec 8.2).
      */
+    /** "Turn the kiosk back on?" was answered with "Not now". */
+    fun dismissReenableOffer() = _ui.update { it.copy(reenableOffer = false) }
+
     fun onKioskResumed() {
+        // Someone opened the kiosk app while it is turned off: offer to turn it back on.
+        if (state.unlocked && state.admin == null && !state.pinPrompt) _ui.update { it.copy(reenableOffer = true) }
         val s = state
         val reason = expectedReturn
         expectedReturn = null
@@ -509,15 +525,16 @@ class KioskController(private val context: Context) {
 
     fun startWizard() = _ui.update { it.copy(wizard = true, admin = null) }
 
-    fun markUnlocked() {
-        val minutes = cfg.int("lockdown.relockAfterMin")
-        _ui.update { it.copy(unlocked = true, relockAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0) }
+    /** [minutes] until the kiosk turns itself back on; 0 = until turned back on by hand. */
+    fun markUnlocked(minutes: Int) {
+        // The admin panel closes: whoever opens the kiosk app from the launcher must not land in it without the PIN.
+        _ui.update { it.copy(unlocked = true, admin = null, reenableOffer = false, relockAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0) }
     }
 
     fun relock() {
         if (!state.unlocked && !Graph.lockdown.unlockedByAdmin) return
         Graph.lockdown.relock(cfg)
-        _ui.update { it.copy(unlocked = false, relockAt = 0, admin = null) }
+        _ui.update { it.copy(unlocked = false, relockAt = 0, admin = null, reenableOffer = false) }
         bringToFront()
         goToStart()
     }

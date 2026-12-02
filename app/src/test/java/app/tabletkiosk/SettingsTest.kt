@@ -135,12 +135,16 @@ class SettingsTest {
 
     @Test
     fun `pin rules`() {
-        assertNull(PinRules.problem("482913"))
-        assertNull(PinRules.problem("482913774512"))
-        assertEquals("length", PinRules.problem("12345"))
+        assertNull(PinRules.problem("739154"))
+        assertNull(PinRules.problem("739154820631"))
+        assertEquals("simple", PinRules.problem("12345"))
         assertEquals("length", PinRules.problem("1234567890123"))
         assertEquals("simple", PinRules.problem("000000"))
         assertEquals("simple", PinRules.problem("123456"))
+        assertEquals("simple", PinRules.problem("1111"))
+        assertEquals("simple", PinRules.problem("4321"))
+        assertNull(PinRules.problem("4829"))
+        assertEquals("length", PinRules.problem("482"))
         assertEquals("simple", PinRules.problem("987654"))
         assertEquals("digits", PinRules.problem("12a456"))
         assertEquals("digits", PinRules.problem(""))

@@ -147,7 +147,7 @@ private fun SettingsHome() {
             Text(tr("Настройки", "Settings"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                query, { Graph.controller.onAdminActivity(); query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 placeholder = { Text(tr("Найти настройку", "Find a setting")) },
                 shape = RoundedCornerShape(28.dp),
@@ -440,16 +440,16 @@ fun EditDialog(def: SettingDef, cfg: Config, onDismiss: () -> Unit) {
                     }
                     is SType.IntR -> {
                         OutlinedTextField(
-                            text, { text = it.filter { c -> c.isDigit() } }, singleLine = true,
+                            text, { Graph.controller.onAdminActivity(); text = it.filter { c -> c.isDigit() } }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             suffix = { t.unit?.let { Text(it.get()) } },
                             supportingText = { Text(tr("от ${t.min} до ${t.max}", "${t.min} to ${t.max}") + (t.zeroMeans?.let { tr("; 0 — ${it.get()}", "; 0 — ${it.get()}") } ?: "")) },
                         )
                         if (t.zeroMeans != null) TextButton(onClick = { text = "0" }) { Text(t.zeroMeans.get()) }
                     }
-                    SType.StrList -> OutlinedTextField(text, { text = it }, minLines = 4, modifier = Modifier.fillMaxWidth(),
+                    SType.StrList -> OutlinedTextField(text, { Graph.controller.onAdminActivity(); text = it }, minLines = 4, modifier = Modifier.fillMaxWidth(),
                         supportingText = { Text(tr("по одному в строке", "one per line")) })
-                    else -> OutlinedTextField(text, { text = it }, singleLine = (def.type as? SType.Str)?.multiline != true, modifier = Modifier.fillMaxWidth())
+                    else -> OutlinedTextField(text, { Graph.controller.onAdminActivity(); text = it }, singleLine = (def.type as? SType.Str)?.multiline != true, modifier = Modifier.fillMaxWidth())
                 }
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, color = MaterialTheme.colorScheme.error) }
             }

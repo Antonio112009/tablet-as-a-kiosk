@@ -236,7 +236,17 @@ class BrowserController(private val context: Context) {
         }
     }
 
-    private fun fail(kind: ErrorKind, code: String) {
+    /** The visitor left the site (home screen or another tile): forget its error and stop retrying it. */
+    fun leave() {
+        retryJob?.cancel(); timeoutJob?.cancel()
+        retryCount = 0
+        _state.update { it.copy(error = null, loading = false) }
+    }
+
+    private fun fail(failKind: ErrorKind, code: String) {
+        // "No connection" only when the tablet itself is offline (a timeout with Wi-Fi up is the site's fault).
+        val kind = if (failKind == ErrorKind.OFFLINE && Graph.state.current.online) ErrorKind.UNAVAILABLE else failKind
+        TileHealth.checkSoon()
         timeoutJob?.cancel()
         mainFrameFailed = true
         val delays = listOf(5, 10, 20, 40, 60)
@@ -361,7 +371,9 @@ class BrowserController(private val context: Context) {
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
-            val offline = !Graph.state.current.online || error.errorCode in OFFLINE_CODES
+            // "No connection" only when the tablet itself is offline; a site that does not answer while
+            // Wi-Fi works is "not responding" (it used to say "No connection", which misled admins).
+            val offline = !Graph.state.current.online
             fail(if (offline) ErrorKind.OFFLINE else ErrorKind.UNAVAILABLE, "net_${error.errorCode}")
         }
 
@@ -485,12 +497,5 @@ class BrowserController(private val context: Context) {
         val rh = r.host ?: return false
         val oh = o.host ?: return false
         return r.scheme == o.scheme && rh.startsWith("*.") && oh.endsWith(rh.removePrefix("*"))
-    }
-
-    companion object {
-        private val OFFLINE_CODES = setOf(
-            WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT,
-            WebViewClient.ERROR_IO, WebViewClient.ERROR_PROXY_AUTHENTICATION,
-        )
     }
 }

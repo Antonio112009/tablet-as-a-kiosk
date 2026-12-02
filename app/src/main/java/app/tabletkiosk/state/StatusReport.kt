@@ -20,6 +20,24 @@ data class StatusBlock(val title: Text, val rows: List<StatusRow>)
 /** Status screen contents (spec 15.1), shared by the tablet, the web panel and REST. */
 object StatusReport {
 
+    /** One line per site tile: does it open from the tablet (TileHealth), checked every 5 minutes. */
+    private fun siteRows(c: app.tabletkiosk.config.Config): List<StatusRow> {
+        val results = app.tabletkiosk.browser.TileHealth.results.value
+        return c.tiles.filter { it.isSite }.map { t ->
+            val r = results[t.id]?.takeIf { it.url == t.url }
+            val name = t.title.ifBlank { app.tabletkiosk.browser.UrlRules.hostOf(t.url) ?: t.url }
+            StatusRow(
+                "tile:${t.id}", tr("Сайт «$name»", "Site \"$name\""),
+                when {
+                    r == null -> tr("проверяется…", "checking…")
+                    r.ok -> tr("открывается · ${shortTime(r.at)}", "opens · ${shortTime(r.at)}")
+                    else -> "${r.reason} · ${t.url}"
+                },
+                if (r == null || r.ok) CapState.OK else CapState.PROBLEM,
+            )
+        }
+    }
+
     fun blocks(): List<StatusBlock> {
         val c = Graph.config.current
         val s = Graph.state.current
@@ -43,8 +61,11 @@ object StatusReport {
                     app.tabletkiosk.ui.Surface.SITE -> tr("сайт", "site")
                     app.tabletkiosk.ui.Surface.APP -> tr("приложение", "app") + " " + s.foregroundPackage
                 }, ok),
-                StatusRow("url", tr("Адрес", "Address"), Graph.redactUrl(br.url).ifBlank { "—" },
-                    if (br.error != null) bad else ok),
+                // What the visitor sees now; whether each site opens is the per-tile lines under "Network".
+                StatusRow("url", tr("Открыт адрес", "Open address"),
+                    if (ui.surface != app.tabletkiosk.ui.Surface.SITE) "—"
+                    else Graph.redactUrl(br.url).ifBlank { "—" } + (br.error?.let { tr(" · не загрузился (${it.code})", " · did not load (${it.code})") } ?: ""),
+                    if (ui.surface == app.tabletkiosk.ui.Surface.SITE && br.error != null) warn else ok),
                 StatusRow("uptime", tr("Работает", "Running for"), formatDuration(now - s.appStartedAt), ok),
                 StatusRow("safe", tr("Безопасная конфигурация", "Safe configuration"), if (ui.safeMode) tr("включена после сбоев", "on after crashes") else tr("нет", "no"),
                     if (ui.safeMode) bad else ok),
@@ -69,8 +90,7 @@ object StatusReport {
                     if (s.online) ok else bad),
                 StatusRow("rssi", tr("Сигнал Wi-Fi", "Wi-Fi signal"), if (s.wifiRssi != 0) "${s.wifiRssi} dBm" else "—", if (s.wifiRssi < -80 && s.wifiRssi != 0) warn else ok),
                 StatusRow("ip", "IP", s.ip.ifBlank { "—" }, ok),
-                StatusRow("start", tr("Стартовый адрес", "Start address"), if (br.error == null) tr("доступен", "reachable") else tr("ошибка ", "error ") + br.error.code,
-                    if (br.error == null) ok else bad),
+            ) + siteRows(c) + listOf(
                 StatusRow("lastOffline", tr("Последний обрыв", "Last outage"), if (s.lastOfflineAt > 0) shortTime(s.lastOfflineAt) else "—", ok),
             ),
         )
