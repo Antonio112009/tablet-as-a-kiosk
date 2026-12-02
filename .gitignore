@@ -10,3 +10,4 @@ captures/
 !debug.keystore
 signing.properties
 .claude/
+dist/

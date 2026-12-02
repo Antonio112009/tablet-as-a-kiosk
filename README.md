@@ -2,175 +2,184 @@
 
 # 🖥️ Tablet as a Kiosk
 
-**Android-планшет, который показывает только то, что нужно: ваш сайт или выбранные приложения.**
-Посетитель не выйдет в систему, а администратор управляет всем на месте, из браузера, по REST API и из Home Assistant.
+**An Android tablet that shows only what it should: your website or the apps you choose.**
+Visitors cannot get out to the system; you manage everything on the tablet, from a browser, over a REST API and from Home Assistant.
 
+**English** · [Русский](README.ru.md)
+
+[![Release](https://img.shields.io/github/v/release/Antonio112009/tablet-as-a-kiosk?label=release&color=2ea44f)](https://github.com/Antonio112009/tablet-as-a-kiosk/releases/latest)
 ![Android](https://img.shields.io/badge/Android-14%20→%2017-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
-![JDK](https://img.shields.io/badge/JDK-25-orange?logo=openjdk&logoColor=white)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-MQTT-41BDF5?logo=homeassistant&logoColor=white)
-![Проверено](https://img.shields.io/badge/проверено-Galaxy%20Tab%20A11-1428A0?logo=samsung&logoColor=white)
+![Tested](https://img.shields.io/badge/tested%20on-Galaxy%20Tab%20A11-1428A0?logo=samsung&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/exit-and-pin.png" width="230" alt="Выход и PIN">
+  <img src="docs/screenshots/en/exit-and-pin.png" width="230" alt="Exit and PIN">
   &nbsp;
-  <img src="docs/screenshots/gesture-test.png" width="230" alt="Проверка жеста">
+  <img src="docs/screenshots/en/gesture-test.png" width="230" alt="Gesture test">
   &nbsp;
-  <img src="docs/screenshots/kiosk-off.png" width="230" alt="Киоск выключен">
+  <img src="docs/screenshots/en/kiosk-off.png" width="230" alt="The kiosk is off">
 </p>
 
 ---
 
-## ✨ Что умеет
+## ✨ Features
 
 | | |
 |---|---|
-| 🔒 **Настоящая блокировка** | В полном режиме приложение — владелец устройства: «Домой», шторка, меню питания и выход в настройки закрыты на уровне системы |
-| 🧩 **Плитки** | Один сайт во весь экран или домашний экран с несколькими сайтами и приложениями. Название и иконка сайта подтягиваются сами |
-| 🌐 **Умный браузер** | Список разрешённых адресов, сброс сеанса для следующего посетителя, понятные страницы ошибок, автоматический переход на http для устройств в локальной сети |
-| 👆 **Секретный выход** | Жест в углу экрана и PIN. Жест настраивается и проверяется прямо на планшете |
-| 🔓 **Выключить на время или надолго** | 30 минут, 2 часа или «пока не включу» — планшет становится обычным, а потом киоск возвращается одним нажатием |
-| 💤 **Экран и питание** | Таймеры экрана, заставка (часы, картинка, слайды), пробуждение по движению, сон от батареи |
-| 📋 **Статус и журнал** | Всё важное одной строкой, проверка каждого сайта, журнал событий с экспортом |
-| 🖱️ **Веб-панель** | Управление из браузера по HTTPS: те же разделы, что на планшете, на русском и английском |
-| 🏠 **Home Assistant** | Датчики, кнопки и настройки по MQTT с автообнаружением |
-| 🌍 **Два языка** | Русский и английский, переключаются в одно касание |
+| 🔒 **Real lockdown** | In full mode the app is the device owner: Home, the notification shade, the power menu and the way to Android settings are closed by the system itself |
+| 🧩 **Tiles** | One website full screen, or a home screen with several sites and apps. A site's name and icon are picked up automatically |
+| 🌐 **Smart browser** | Allow list of addresses, session reset for the next visitor, clear error pages, automatic switch to http for devices on the local network |
+| 👆 **Secret exit** | A gesture in a corner of the screen, then a PIN. The gesture is set up and tested right on the tablet |
+| 🔓 **Turn off for a while or for good** | 30 minutes, 2 hours or "until I turn it back on": the tablet becomes an ordinary one, and the kiosk comes back with one tap |
+| 💤 **Screen and power** | Screen timers, screensaver (clock, picture, slides), wake on motion, sleep on battery |
+| 📋 **Status and log** | Everything important in one line, a check of every site, an event log with export |
+| 🖱️ **Web panel** | Manage the tablet from a browser over HTTPS: the same sections as on the tablet, in English and Russian |
+| 🏠 **Home Assistant** | Sensors, buttons and settings over MQTT with auto-discovery |
+| 🌍 **Two languages** | English and Russian, switched with one tap |
 
-## 📱 Как это выглядит
+## 📱 Screens
 
 <p align="center">
-  <img src="docs/screenshots/turn-off.png" width="360" alt="Выключить киоск">
+  <img src="docs/screenshots/en/turn-off.png" width="360" alt="Turn the kiosk off">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/language.png" width="360" alt="Выбор языка">
+  <img src="docs/screenshots/en/language.png" width="360" alt="Language">
 </p>
 
-## 🚀 Быстрый старт
+## ⬇️ Download
 
-### Сборка
+Get the signed APK from the [latest release](https://github.com/Antonio112009/tablet-as-a-kiosk/releases/latest). Each release lists its SHA-256 checksum.
 
-Нужны **JDK 25** и Android SDK с платформой **37.2**.
+> Updates must be signed with the same key, so an APK from these releases updates only an installation from these releases. If you build the app yourself, keep using your own key.
+
+## 🚀 Quick start
+
+### Build
+
+You need **JDK 25** and the Android SDK with platform **37.2**.
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-Для постоянной работы соберите релиз со своим ключом. Ключ создаётся один раз и хранится вне репозитория: каждое обновление подписывается тем же ключом, иначе Android не поставит его поверх старой версии.
+For everyday use build a release with your own key. The key is created once and kept outside the repository: every update must be signed with the same key, or Android will not install it over the old version.
 
 ```bash
 tools/make-keystore.sh
 ```
 
 ```bash
-./gradlew assembleRelease
+tools/release.sh
 ```
 
-Тесты и проверки:
+`tools/release.sh` runs the tests and lint and puts `dist/tablet-as-a-kiosk-<version>.apk` with its checksum next to it. The version is set in `gradle.properties` (`appVersionName`, and `appVersionCode`, which must grow with every release).
+
+### Install on a tablet — full mode (recommended)
+
+1. Factory-reset the tablet and go through the initial setup **without** Google or Samsung accounts.
+2. Turn on developer options and USB debugging, connect the cable and accept the computer's key.
+3. Run:
 
 ```bash
-./gradlew testDebugUnitTest lintRelease
+tools/provision.sh dist/tablet-as-a-kiosk-1.0.0.apk
 ```
 
-### Установка на планшет — полный режим (рекомендуется)
+4. A setup wizard opens on the tablet: language, PIN, what to show, gesture test.
 
-1. Сбросьте планшет к заводским настройкам и пройдите начальную настройку **без** аккаунтов Google и Samsung.
-2. Включите режим разработчика и отладку по USB, подключите кабель, подтвердите ключ компьютера.
-3. Запустите:
-
-```bash
-tools/provision.sh app/build/outputs/apk/release/app-release.apk
-```
-
-4. На планшете откроется мастер: язык, PIN, что показывать, проверка жеста.
-
-> ✅ Проверено на Samsung Galaxy Tab A11 (One UI 9, Android 17).
+> ✅ Tested on a Samsung Galaxy Tab A11 (One UI 9, Android 17).
 
 <details>
-<summary><b>Облегчённый режим и QR-код</b></summary>
+<summary><b>Light mode and QR code</b></summary>
 
-**Облегчённый режим.** Установите APK как обычное приложение и запустите. Мастер попросит назначить киоск домашним экраном и выдать разрешения. Шторку и меню кнопки питания в этом режиме полностью закрыть нельзя.
+**Light mode.** Install the APK as an ordinary app and open it. The wizard asks to make the kiosk the home app and to grant permissions. In this mode the notification shade and the power menu cannot be closed completely.
 
-**QR-код** (запасной способ полного режима):
+**QR code** (a fallback way to full mode):
 
 ```bash
-tools/provision-qr.sh app-release.apk https://example.com/kiosk.apk "Wi-Fi" "пароль"
+tools/provision-qr.sh app-release.apk https://example.com/kiosk.apk "Wi-Fi" "password"
 ```
 
-Получившийся JSON вставьте в `tools/qr.html`, откройте страницу в браузере и отсканируйте код на сброшенном планшете (шесть касаний по экрану приветствия).
+Paste the resulting JSON into `tools/qr.html`, open the page in a browser and scan the code on a reset tablet (tap the welcome screen six times).
 
 </details>
 
-## 🧭 Каждый день
+## 🧭 Day to day
 
-| Что нужно | Как |
+| What you need | How |
 |---|---|
-| **Открыть настройки на планшете** | По умолчанию 7 быстрых касаний в левом верхнем углу или удержание 5 с в правом нижнем, затем PIN. Жесты меняются в «Выход и PIN»; там же кнопка «Проверить жест» |
-| **Пользоваться планшетом как обычным** | Админка → «Выключить киоск» → на 30 мин, на 2 ч или надолго. Откроется рабочий стол Samsung |
-| **Вернуть киоск** | Сам по таймеру, или откройте приложение **Kiosk** → «Включить киоск» |
-| **Переключаться между сайтами** | Системная кнопка «Назад» (свайп снизу) возвращает к плиткам |
-| **Сменить язык** | Админка → «Язык» в левой панели, или кнопка на экране PIN |
-| **Обновить приложение по кабелю** | `tools/update.sh путь/к/app.apk` — настройки сохраняются |
-| **Забыли PIN** | `tools/reset-pin.sh`, пока разрешена отладка по USB, или смена PIN в веб-панели |
+| **Open the settings on the tablet** | By default 7 quick taps in the top-left corner or a 5 s hold in the bottom-right one, then the PIN. Gestures are changed in "Exit and PIN", which also has a "Test the gesture" button |
+| **Use the tablet as an ordinary one** | Admin panel → "Turn the kiosk off" → for 30 min, 2 h or for a long time. The Samsung desktop opens |
+| **Bring the kiosk back** | By itself on the timer, or open the **Kiosk** app → "Turn the kiosk on" |
+| **Switch between sites** | The system Back button (swipe up from the bottom) returns to the tiles |
+| **Change the language** | Admin panel → "Language" in the left rail, or the button on the PIN screen |
+| **Update over the cable** | `tools/update.sh path/to/app.apk` — the settings are kept |
+| **Forgot the PIN** | `tools/reset-pin.sh` while USB debugging is allowed, or change the PIN in the web panel |
 
-> 💡 Значок **Kiosk** лежит в списке приложений. Чтобы он был на рабочем столе: долгое нажатие → «Добавить на главный экран».
+> 💡 The **Kiosk** icon is in the app list. To have it on the desktop: long press → "Add to Home".
 
-## 🖱️ Веб-панель и REST API
+## 🖱️ Web panel and REST API
 
-1. На планшете: Настройки → Удалённый доступ → включить «Удалённый доступ» и «Веб-панель», задать пароль.
-2. Откройте `https://<IP планшета>:8443`. Сертификат самоподписанный: сверьте отпечаток на экране «Статус» и примите предупреждение браузера.
-3. Токены для REST создаются в разделе «Доступ». Описание API: `https://<IP>:8443/api/v1/openapi.json`.
+1. On the tablet: Settings → Remote access → turn on "Remote access" and "Web panel", set a password.
+2. Open `https://<tablet IP>:8443`. The certificate is self-signed: compare its fingerprint with the Status screen and accept the browser warning.
+3. REST tokens are created in the "Access" section. API description: `https://<IP>:8443/api/v1/openapi.json`.
 
 ```bash
 curl -k -H "Authorization: Bearer tk_…" https://192.168.1.50:8443/api/v1/status
 ```
 
 ```bash
-curl -k -X POST -H "Authorization: Bearer tk_…" -H "Content-Type: application/json" -d '{"text":"Перерыв 10 минут","seconds":600}' https://192.168.1.50:8443/api/v1/commands/showMessage
+curl -k -X POST -H "Authorization: Bearer tk_…" -H "Content-Type: application/json" -d '{"text":"Back in 10 minutes","seconds":600}' https://192.168.1.50:8443/api/v1/commands/showMessage
 ```
 
 ## 🏠 Home Assistant
 
-1. В Home Assistant должна работать интеграция MQTT (например, Mosquitto на Raspberry Pi).
-2. На планшете: Настройки → Home Assistant → адрес брокера, порт, логин и пароль.
-3. Включите «Удалённый доступ».
+1. Home Assistant needs a working MQTT integration (for example Mosquitto on a Raspberry Pi).
+2. On the tablet: Settings → Home Assistant → broker address, port, user and password.
+3. Turn on "Remote access".
 
-Планшет появится как устройство: датчики (заряд, сеть, экран, движение, «Спит»), кнопки (обновить страницу, сбросить сеанс, перезапуск, перезагрузка) и переключатели (экран, заставка, обслуживание). Параметры с отметкой «HA: да» в приложении A спецификации меняются прямо из Home Assistant.
+The tablet shows up as a device: sensors (battery, network, screen, motion, "Sleeping"), buttons (reload the page, reset the session, restart, reboot) and switches (screen, screensaver, maintenance). Settings marked "HA: yes" in appendix A of the specification can be changed straight from Home Assistant.
 
 ```yaml
 automation:
-  - alias: "Киоски: заставка вечером"
+  - alias: "Kiosks: screensaver in the evening"
     trigger: { platform: time, at: "21:00:00" }
     action:
       - service: mqtt.publish
-        data: { topic: "kiosk/<id планшета>/command/startScreensaver", payload: "" }
+        data: { topic: "kiosk/<tablet id>/command/startScreensaver", payload: "" }
 ```
 
-Темы: `kiosk/<id>/state`, `…/availability`, `…/sleeping`, `…/event/<имя>`, `…/command/<команда>`, `…/settings/set/<ключ>`. Подробнее — [docs/home-assistant.md](docs/home-assistant.md).
+Topics: `kiosk/<id>/state`, `…/availability`, `…/sleeping`, `…/event/<name>`, `…/command/<command>`, `…/settings/set/<key>`. More in [docs/home-assistant.md](docs/home-assistant.md).
 
-## 🗂️ Устройство проекта
+## 🗂️ Project layout
 
-| Путь | Что там |
+| Path | What is there |
 |---|---|
-| `app/src/main/java/app/tabletkiosk/config` | Реестр всех настроек, хранение, импорт и экспорт |
-| `…/lockdown` | Полный и облегчённый режим, владелец устройства, выключение киоска |
-| `…/ui` | Экраны посетителя, заставка, PIN, панель администратора, мастер |
-| `…/browser` | WebView, разрешённые адреса, ошибки и повторы, проверка сайтов, мост `window.kiosk` |
-| `…/remote` | Веб-панель и REST (HTTPS), MQTT и Home Assistant |
-| `…/commands` | Единый каталог команд для панели, REST, MQTT и моста |
-| `…/log`, `…/state` | Журнал событий, технический лог, статистика, состояние планшета |
-| `…/service`, `…/watch` | Фоновая служба, автозапуск, служба наблюдения |
-| `…/update`, `…/maintenance`, `…/alerts` | Обновления, обслуживание, оповещения и вебхук |
-| `app/src/main/assets/panel` | Веб-панель, английские тексты и описание API |
-| `tools` | Настройка, обновление, сброс PIN, генератор QR |
+| `app/src/main/java/app/tabletkiosk/config` | Registry of every setting, storage, import and export |
+| `…/lockdown` | Full and light mode, device owner, turning the kiosk off |
+| `…/ui` | Visitor screens, screensaver, PIN, admin panel, setup wizard |
+| `…/browser` | WebView, allowed addresses, errors and retries, site checks, the `window.kiosk` bridge |
+| `…/remote` | Web panel and REST (HTTPS), MQTT and Home Assistant |
+| `…/commands` | One command catalogue for the panel, REST, MQTT and the bridge |
+| `…/log`, `…/state` | Event log, technical log, statistics, tablet state |
+| `…/service`, `…/watch` | Background service, autostart, watch service |
+| `…/update`, `…/maintenance`, `…/alerts` | Updates, maintenance, alerts and webhook |
+| `app/src/main/assets/panel` | Web panel, its English texts and the API description |
+| `tools` | Provisioning, release, update, PIN reset, QR generator |
 
-## 📚 Документы
+## 📚 Documents
 
-- [SPEC.md](SPEC.md) — полная спецификация: что и как должно работать, все настройки (приложение A), отличия реализации от плана (18.6).
-- [docs/device-test-protocol.md](docs/device-test-protocol.md) — как проверялось на эмуляторе и на Galaxy Tab.
-- [docs/home-assistant.md](docs/home-assistant.md) — интеграция с Home Assistant.
+- [SPEC.md](SPEC.md) — the full specification (in Russian): what works and how, every setting (appendix A), where the implementation differs from the plan (18.6).
+- [docs/device-test-protocol.md](docs/device-test-protocol.md) — how it was tested on the emulator and on a Galaxy Tab.
+- [docs/home-assistant.md](docs/home-assistant.md) — Home Assistant integration.
+
+## 📄 License
+
+[MIT](LICENSE) — free to use, change and share, with no warranty.
 
 <div align="center">
-<sub>Android 14+ · полный режим на Android 17 · сделано для планшетов, которые работают на виду у людей</sub>
+<sub>Android 14+ · full mode on Android 17 · made for tablets that work in plain sight</sub>
 </div>

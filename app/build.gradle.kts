@@ -17,8 +17,9 @@ android {
         applicationId = "app.tabletkiosk"
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        // The version lives in gradle.properties (appVersionCode / appVersionName); tools/release.sh reads it too.
+        versionCode = providers.gradleProperty("appVersionCode").get().toInt()
+        versionName = providers.gradleProperty("appVersionName").get()
     }
 
     // Release key from signing.properties (created by tools/make-keystore.sh, never committed).
