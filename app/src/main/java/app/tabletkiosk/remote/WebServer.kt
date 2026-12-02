@@ -141,7 +141,8 @@ class WebServer(private val context: Context) {
 
     private inner class Http(port: Int) : NanoHTTPD(port) {
         override fun serve(session: IHTTPSession): Response = try {
-            route(session)
+            // The panel may be read in another language than the tablet's (its own switch).
+            app.tabletkiosk.core.Lang.withLanguage(session.headers["x-panel-language"]) { route(session) }
         } catch (e: HttpError) {
             json(e.status, jsonOf("error" to jsonOf("code" to e.code, "message" to e.message)))
         } catch (e: CommandException) {
@@ -366,6 +367,14 @@ class WebServer(private val context: Context) {
                     .getOrElse { throw HttpError(NanoHTTPD.Response.Status.BAD_REQUEST, "bad_tiles", it.message ?: "invalid") }
                 val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(tiles)), src)
                 if (!r.ok) json(NanoHTTPD.Response.Status.BAD_REQUEST, jsonOf("errors" to r.errors)) else json(ok, jsonOf("ok" to true))
+            }
+            path == "/ui/meta" && m == NanoHTTPD.Method.GET -> { need(caller, TokenLevel.READ); json(ok, app.tabletkiosk.ui.PanelMeta.build()) }
+            path.startsWith("/apps/") && path.endsWith("/icon") && m == NanoHTTPD.Method.GET -> {
+                need(caller, TokenLevel.READ)
+                val pkg = path.removePrefix("/apps/").removeSuffix("/icon")
+                val png = app.tabletkiosk.ui.PanelMeta.appIcon(context, pkg) ?: throw HttpError(NanoHTTPD.Response.Status.NOT_FOUND, "not_found", "no such app")
+                val r = NanoHTTPD.newFixedLengthResponse(ok, "image/png", png.inputStream(), png.size.toLong())
+                r
             }
             path == "/apps" && m == NanoHTTPD.Method.GET -> { need(caller, TokenLevel.ADMIN); json(ok, toJson(app.tabletkiosk.ui.InstalledApps.list(context, q["system"] == "1"))) }
             path == "/media" && m == NanoHTTPD.Method.GET -> { need(caller, TokenLevel.ADMIN); json(ok, toJson(Graph.media.list())) }

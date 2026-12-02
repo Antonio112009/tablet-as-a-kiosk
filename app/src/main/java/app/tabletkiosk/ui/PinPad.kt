@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tabletkiosk.Graph
+import app.tabletkiosk.core.Lang
 import app.tabletkiosk.core.tr
 import app.tabletkiosk.log.Level
 import app.tabletkiosk.secrets.PinCheck
@@ -62,6 +64,27 @@ fun PinPrompt(setup: Boolean) {
             )
         } else {
             PinCheckPad()
+        }
+        LanguageSwitch(Modifier.align(Alignment.TopEnd).padding(24.dp))
+    }
+}
+
+/**
+ * Switches the interface language right before the admin panel opens: shows the other
+ * language's name in that language, so it can be found without reading the current one.
+ * The whole kiosk UI follows ui.language, so this changes the setting itself.
+ */
+@Composable
+private fun LanguageSwitch(modifier: Modifier) {
+    val toRussian = !Lang.russianNow
+    Surface(
+        modifier.clip(RoundedCornerShape(24.dp)).clickable { Graph.config.set("ui.language", if (toRussian) "ru" else "en") },
+        color = Color(0x26FFFFFF), shape = RoundedCornerShape(24.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Translate, null, tint = Color.White)
+            Spacer(Modifier.width(10.dp))
+            Text(if (toRussian) "Русский" else "English", color = Color.White, fontSize = 18.sp)
         }
     }
 }

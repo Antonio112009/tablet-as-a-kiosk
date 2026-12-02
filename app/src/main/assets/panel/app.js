@@ -1,61 +1,35 @@
 'use strict';
-// Web panel of the kiosk (spec 13.2, 17.5). No external resources; everything is built with DOM calls
-// and textContent, never innerHTML with data from the tablet.
+// Web panel of the kiosk (spec 13.2, 17.5), built like the tablet's admin screens: sections with
+// icons and drill-down, explained actions, glance tiles, a readable log. Icons, section summaries
+// and event titles come from the tablet (/api/v1/ui/meta), so both look the same.
+// Everything is built with DOM calls and textContent; nothing from the tablet goes through innerHTML.
 
-const I18N = {
-  ru: {
-    password: 'Пароль', signIn: 'Войти', signOut: 'Выйти', overview: 'Обзор', status: 'Статус', log: 'Журнал', techlog: 'Логи',
-    settings: 'Настройки', tiles: 'Плитки', media: 'Медиа', commands: 'Команды', updates: 'Обновления', config: 'Конфигурация',
-    access: 'Доступ', stats: 'Статистика', allGood: 'Всё в порядке', problems: 'Проблем', warnings: 'Замечаний',
-    reload: 'Перезагрузить страницу', resetSession: 'Сбросить сеанс', home: 'Домой', screenOn: 'Включить экран', screenOff: 'Погасить экран',
-    saverOn: 'Запустить заставку', saverOff: 'Остановить заставку', maintOn: 'Режим обслуживания', maintOff: 'Снять обслуживание',
-    restartApp: 'Перезапустить киоск', reboot: 'Перезагрузить планшет', lock: 'Включить киоск', openUrl: 'Открыть адрес', open: 'Открыть',
-    message: 'Сообщение на экран', show: 'Показать', hide: 'Скрыть', dismissible: 'с кнопкой «Закрыть»', seconds: 'секунд (0 — пока не скрыть)',
-    save: 'Сохранить', cancel: 'Отмена', delete: 'Удалить', add: 'Добавить', basic: 'Основные', all: 'Все настройки', search: 'Поиск',
-    saved: 'Сохранено', changedMark: 'изменено', fullOnly: 'только в полном режиме', export: 'Экспорт', import: 'Импорт', preview: 'Проверить',
-    apply: 'Применить', upload: 'Загрузить', install: 'Установить', checkUpdate: 'Проверить обновление', dropHere: 'Перетащите файлы сюда или нажмите',
-    tokens: 'Токены API', newToken: 'Новый токен', name: 'Название', level: 'Уровень', created: 'Создан', lastUsed: 'Использован',
-    tokenOnce: 'Скопируйте токен сейчас: он показывается один раз.', changePin: 'Сменить PIN', newPin: 'Новый PIN (6–12 цифр)',
-    changePassword: 'Сменить пароль панели', oldPassword: 'Текущий пароль', newPassword: 'Новый пароль (не короче 10 символов)',
-    mqttPassword: 'Пароль брокера MQTT', webhookSecret: 'Ключ подписи вебхука', regenerate: 'Создать новый', diagnostics: 'Архив диагностики',
-    download: 'Скачать', site: 'Сайт', app: 'Приложение', address: 'Адрес', package: 'Пакет', up: '↑', down: '↓', pause: 'Пауза', resume: 'Продолжить',
-    filterLevel: 'Уровень', anyLevel: 'все', warnPlus: 'внимание и выше', problemsOnly: 'проблемы', category: 'Раздел', anyCategory: 'все разделы',
-    screenshotNA: 'Снимок недоступен: экран погашен или открыто другое приложение', refresh: 'Обновить', diffEmpty: 'Изменений нет',
-    importNote: 'Импорт не включает удалённый доступ и не меняет PIN.', days: 'дней', sessions: 'Сеансы', touches: 'Касания', pageLoads: 'Загрузки страниц',
-    pageErrors: 'Ошибки', motion: 'Движение', reloads: 'Перезагрузки', confirmReboot: 'Перезагрузить планшет?', confirmDelete: 'Удалить?',
-    events: 'событий', noPassword: 'Пароль панели не задан. Задайте его на планшете: Настройки → Удалённый доступ.',
-    current: 'Текущая версия', available: 'Доступна', lastCheck: 'Последняя проверка', installNow: 'установить сразу',
-    screen: 'Экран планшета', tilesHint: 'Если плитка одна, она открывается сразу.', apps: 'Установленные приложения', cert: 'Свой сертификат (PKCS#12)',
-  },
-  en: {
-    password: 'Password', signIn: 'Sign in', signOut: 'Sign out', overview: 'Overview', status: 'Status', log: 'Log', techlog: 'Logs',
-    settings: 'Settings', tiles: 'Tiles', media: 'Media', commands: 'Commands', updates: 'Updates', config: 'Configuration',
-    access: 'Access', stats: 'Statistics', allGood: 'All good', problems: 'Problems', warnings: 'Notes',
-    reload: 'Reload page', resetSession: 'Reset session', home: 'Home', screenOn: 'Screen on', screenOff: 'Screen off',
-    saverOn: 'Start screensaver', saverOff: 'Stop screensaver', maintOn: 'Maintenance mode', maintOff: 'End maintenance',
-    restartApp: 'Restart kiosk', reboot: 'Reboot tablet', lock: 'Lock the kiosk', openUrl: 'Open address', open: 'Open',
-    message: 'Message on screen', show: 'Show', hide: 'Hide', dismissible: 'with a Close button', seconds: 'seconds (0 — until hidden)',
-    save: 'Save', cancel: 'Cancel', delete: 'Delete', add: 'Add', basic: 'Basic', all: 'All settings', search: 'Search',
-    saved: 'Saved', changedMark: 'changed', fullOnly: 'full mode only', export: 'Export', import: 'Import', preview: 'Preview',
-    apply: 'Apply', upload: 'Upload', install: 'Install', checkUpdate: 'Check for update', dropHere: 'Drop files here or click',
-    tokens: 'API tokens', newToken: 'New token', name: 'Name', level: 'Level', created: 'Created', lastUsed: 'Last used',
-    tokenOnce: 'Copy the token now: it is shown only once.', changePin: 'Change PIN', newPin: 'New PIN (6–12 digits)',
-    changePassword: 'Change panel password', oldPassword: 'Current password', newPassword: 'New password (at least 10 characters)',
-    mqttPassword: 'MQTT broker password', webhookSecret: 'Webhook signing key', regenerate: 'Generate new', diagnostics: 'Diagnostics archive',
-    download: 'Download', site: 'Site', app: 'App', address: 'Address', package: 'Package', up: '↑', down: '↓', pause: 'Pause', resume: 'Resume',
-    filterLevel: 'Level', anyLevel: 'all', warnPlus: 'warnings and above', problemsOnly: 'problems', category: 'Category', anyCategory: 'all categories',
-    screenshotNA: 'Screenshot not available: the screen is off or another app is in front', refresh: 'Refresh', diffEmpty: 'No changes',
-    importNote: 'An import never enables remote access and never changes the PIN.', days: 'days', sessions: 'Sessions', touches: 'Touches', pageLoads: 'Page loads',
-    pageErrors: 'Errors', motion: 'Motion', reloads: 'Reloads', confirmReboot: 'Reboot the tablet?', confirmDelete: 'Delete?',
-    events: 'events', noPassword: 'The panel password is not set. Set it on the tablet: Settings → Remote access.',
-    current: 'Current version', available: 'Available', lastCheck: 'Last check', installNow: 'install right away',
-    screen: 'Tablet screen', tilesHint: 'A single tile opens directly.', apps: 'Installed apps', cert: 'Own certificate (PKCS#12)',
-  },
+const S = {
+  password: 'Пароль веб-панели', signIn: 'Войти', signOut: 'Выйти', theme: 'Тема',
+  overview: 'Обзор', settings: 'Настройки', status: 'Статус', log: 'Журнал', techlog: 'Тех. лог', stats: 'Статистика', access: 'Доступ',
+  allGood: 'Всё в порядке', problems: 'Есть проблемы', notes: 'Работает, есть замечания', attention: 'Требует внимания',
+  actions: 'Действия', common: 'Частые настройки', details: 'Подробно', essentials: 'Основное', moreSections: 'Дополнительные разделы',
+  moreSectionsDesc: 'Браузер, блокировка, оповещения, обновления и другое', find: 'Найти настройку', nothing: 'Ничего не найдено',
+  morePrefix: 'Ещё параметров: ', back: 'Назад', save: 'Сохранить', cancel: 'Отмена', close: 'Закрыть', del: 'Удалить', add: 'Добавить',
+  saved: 'Сохранено', fullOnly: 'Только в полном режиме', lightOnly: 'Только в облегчённом режиме', yes: 'да', no: 'нет',
+  confirm: 'Подтвердить', done: 'Готово', search: 'Поиск', allCats: 'Все разделы', all: 'Все', important: 'Важные', onlyProblems: 'Проблемы',
+  export: 'Экспорт', today: 'Сегодня', yesterday: 'Вчера', noEntries: 'Записей нет', code: 'Код', source: 'Источник',
 };
 
-const state = { lang: 'ru', csrf: '', page: 'overview', streams: [], timers: [] };
-const t = (k) => (I18N[state.lang] && I18N[state.lang][k]) || I18N.en[k] || k;
+const state = { csrf: '', meta: null, me: null, streams: [], timers: [], showMore: false, settings: null, en: false, lang: '' };
 const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ language
+// The panel speaks the tablet's language (ui.language), so its texts match the section titles,
+// summaries and event names that come from the tablet. UI strings are written in Russian here;
+// in English every text node, placeholder and title is looked up in EN (en.js). Strings built
+// from numbers or names use L(ru, en).
+
+const T = (s) => (state.en && typeof s === 'string' && Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s);
+const L = (ru, en) => (state.en ? en : ru);
+const locale = () => (state.en ? 'en-GB' : 'ru-RU');
+
+// ------------------------------------------------------------------ DOM helpers
 
 function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -65,28 +39,102 @@ function h(tag, attrs, ...children) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'value') el.value = v;
     else if (k === 'checked') el.checked = !!v;
-    else el.setAttribute(k, v === true ? '' : v);
+    else el.setAttribute(k, v === true ? '' : (k === 'placeholder' || k === 'title' || k === 'alt' ? T(v) : v));
   }
-  for (const c of children.flat()) {
+  append(el, children);
+  return el;
+}
+function append(el, children) {
+  for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    el.append(c instanceof Node ? c : document.createTextNode(T(String(c))));
   }
   return el;
+}
+/** replaceChildren that skips null/false and flattens arrays, like h(). */
+function fill(el, ...children) {
+  el.replaceChildren();
+  return append(el, children);
+}
+
+/** Material icon from the tablet, as inline SVG. */
+function icon(name, cls) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon' + (cls ? ' ' + cls : ''));
+  svg.setAttribute('aria-hidden', 'true');
+  const d = state.meta && state.meta.icons[name];
+  if (d) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+const badge = (name, kind, small) => h('div', { class: 'badge' + (kind ? ' ' + kind : '') + (small ? ' small' : '') }, icon(name));
+
+function navRow(iconName, title, desc, onClick, kind) {
+  return h('div', { class: 'nav-row' + (onClick ? '' : ' static'), onclick: onClick || null, role: onClick ? 'button' : null, tabindex: onClick ? '0' : null },
+    badge(iconName, kind),
+    h('div', { class: 'grow' }, h('div', { class: 'title' }, title), desc ? h('div', { class: 'desc' }, desc) : null),
+    onClick ? icon('chevron', 'chev') : null);
+}
+const card = (...children) => h('div', { class: 'card' }, ...children);
+const padCard = (...children) => h('div', { class: 'card pad' }, ...children);
+const groupLabel = (t) => h('div', { class: 'group-label' }, t);
+
+function switchEl(checked, onChange, disabled) {
+  const input = h('input', { type: 'checkbox', checked, disabled });
+  input.addEventListener('change', () => onChange(input.checked));
+  return h('label', { class: 'switch' }, input, h('span'));
+}
+function stepper(value, min, max, unit, onChange, step = 1) {
+  const val = h('span', { class: 'val' }, value + (unit ? ' ' + T(unit) : ''));
+  const minus = h('button', { type: 'button', title: '−', onclick: () => onChange(Math.max(min, value - step)), disabled: value <= min }, icon('remove'));
+  const plus = h('button', { type: 'button', title: '+', onclick: () => onChange(Math.min(max, value + step)), disabled: value >= max }, icon('add'));
+  return h('div', { class: 'stepper' }, minus, val, plus);
+}
+function segmented(options, current, onPick) {
+  return h('div', { class: 'segmented' }, options.map(([v, label]) => h('button', { type: 'button', class: v === current ? 'on' : '', onclick: () => onPick(v) }, label)));
 }
 
 function toast(text) {
   const el = $('toast');
-  el.textContent = text;
+  el.textContent = T(text);
   el.classList.remove('hidden');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => el.classList.add('hidden'), 3500);
 }
 
+/** Modal dialog; build(content, close) fills it; resolves when closed. */
+function dialog(title, build) {
+  const d = $('dialog');
+  fill(d);
+  return new Promise((resolve) => {
+    const close = (v) => { d.close(); resolve(v); };
+    d.append(h('h2', {}, title));
+    build(d, close);
+    d.addEventListener('close', () => resolve(undefined), { once: true });
+    d.showModal();
+  });
+}
+function confirmDialog(title, text, okLabel, danger) {
+  return dialog(title, (d, close) => {
+    d.append(h('p', {}, text), h('div', { class: 'actions' },
+      h('button', { onclick: () => close(false) }, S.cancel),
+      h('button', { class: danger ? 'primary' : 'tonal', onclick: () => close(true) }, okLabel || S.confirm)));
+  });
+}
+
+// ------------------------------------------------------------------ API
+
 async function api(path, opts = {}) {
   const headers = Object.assign({}, opts.headers || {});
   if (opts.method && opts.method !== 'GET') headers['X-CSRF-Token'] = state.csrf;
+  // Texts from the tablet (section titles, event names, setting titles) in the panel's language.
+  if (state.lang) headers['X-Panel-Language'] = state.lang;
   let body = opts.body;
-  if (body && !(body instanceof FormData) && typeof body !== 'string') {
+  if (body !== undefined && !(body instanceof FormData) && typeof body !== 'string') {
     body = JSON.stringify(body);
     headers['Content-Type'] = 'application/json';
   }
@@ -96,19 +144,22 @@ async function api(path, opts = {}) {
   const ct = res.headers.get('content-type') || '';
   const data = ct.includes('json') ? await res.json() : await res.text();
   if (!res.ok) {
-    // Per-setting reasons are more useful than the generic message.
     const msg = (data && data.errors && Object.values(data.errors).join('; ')) || (data && data.error && data.error.message) || res.statusText;
     throw new Error(msg);
   }
   return data;
 }
-
-async function command(name, params) {
+async function command(name, params, okText) {
   try {
     await api('/api/v1/commands/' + name, { method: 'POST', body: params || {} });
-    toast('✓ ' + name);
-  } catch (e) { toast(e.message); }
+    toast(okText || 'Готово');
+    return true;
+  } catch (e) { toast(e.message); return false; }
 }
+async function patch(values) {
+  await api('/api/v1/settings', { method: 'PATCH', body: values });
+}
+async function loadMeta() { state.meta = await api('/api/v1/ui/meta'); }
 
 function stopLive() {
   state.streams.forEach((s) => s.close());
@@ -123,20 +174,62 @@ async function boot() {
   const saved = localStorage.getItem('theme');
   if (saved) document.documentElement.dataset.theme = saved;
   const me = await fetch('/auth/me', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
-  state.lang = localStorage.getItem('lang') || (me && me.language) || 'ru';
-  document.documentElement.lang = state.lang;
-  if (me && me.authenticated) { state.csrf = me.csrf; showApp(me); } else showLogin(me);
+  state.me = me;
+  // The panel's own language choice wins; otherwise it speaks the tablet's language.
+  const chosen = localStorage.getItem('lang');
+  state.lang = chosen === 'ru' || chosen === 'en' ? chosen : (me && me.language) || 'ru';
+  setLanguage(state.lang);
+  if (me && me.authenticated) { state.csrf = me.csrf; await startApp(); } else showLogin(me);
+}
+
+function setLanguage(lang) {
+  state.en = lang === 'en';
+  document.documentElement.lang = state.en ? 'en' : 'ru';
+  $('login-label').textContent = T(S.password);
+  $('login-button').textContent = T(S.signIn);
+  fill($('login-lang'), languageButton());
+}
+
+const TRANSLATE_ICON = 'M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z';
+const LOCK_ICON = 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z';
+
+/** An icon that is needed before sign-in, when the tablet's icon set (/ui/meta) is not available yet. */
+function builtinIcon(d) {
+  const svg = icon('');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', d);
+  svg.append(p);
+  return svg;
+}
+
+/** Shows the other language's name in that language, so it can be found without reading the current one. */
+function languageButton() {
+  return h('button', { type: 'button', class: 'ghost lang-btn', title: 'Язык панели', onclick: switchLanguage },
+    builtinIcon(TRANSLATE_ICON), state.en ? 'Русский' : 'English');
+}
+
+/** Changes only this panel's language (remembered in this browser); the tablet keeps its own. */
+async function switchLanguage() {
+  state.lang = state.en ? 'ru' : 'en';
+  localStorage.setItem('lang', state.lang);
+  setLanguage(state.lang);
+  if (!$('app').classList.contains('hidden')) {
+    try { await startApp(); } catch (e) { toast(e.message); }
+  } else {
+    $('login-error').textContent = '';
+    showLogin(state.me);
+  }
 }
 
 function showLogin(me) {
   stopLive();
   $('app').classList.add('hidden');
   $('login').classList.remove('hidden');
-  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
   if (me) {
     $('login-device').textContent = me.device || '';
-    if (!me.passwordSet) $('login-error').textContent = t('noPassword');
+    if (!me.passwordSet) $('login-error').textContent = T('Пароль панели не задан. Задайте его на планшете: Настройки → Удалённый доступ.');
   }
+  if (!$('login-icon').firstChild) $('login-icon').append(builtinIcon(LOCK_ICON));
   $('login-password').focus();
 }
 
@@ -150,81 +243,142 @@ function bindStatic() {
       if (!r.ok) throw new Error((data.error && data.error.message) || r.statusText);
       state.csrf = data.csrf;
       $('login-password').value = '';
-      const me = await fetch('/auth/me', { credentials: 'same-origin' }).then((x) => x.json());
-      showApp(me);
-    } catch (err) { $('login-error').textContent = err.message; }
+      state.me = await fetch('/auth/me', { credentials: 'same-origin' }).then((x) => x.json());
+      await startApp();
+    } catch (err) { $('login-error').textContent = err.message === 'wrong password' ? T('Неверный пароль') : err.message; }
   });
-  $('logout').addEventListener('click', async () => {
-    await fetch('/auth/logout', { credentials: 'same-origin' });
-    showLogin();
-  });
-  $('lang-toggle').addEventListener('click', () => {
-    state.lang = state.lang === 'ru' ? 'en' : 'ru';
-    localStorage.setItem('lang', state.lang);
-    renderNav(); go(state.page);
-  });
-  $('theme-toggle').addEventListener('click', () => {
-    const cur = document.documentElement.dataset.theme;
-    const next = cur === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('theme', next);
-  });
-  window.addEventListener('hashchange', () => go(location.hash.slice(1) || 'overview'));
+  window.addEventListener('hashchange', route);
 }
 
-const PAGES = ['overview', 'status', 'log', 'techlog', 'settings', 'tiles', 'media', 'commands', 'updates', 'config', 'access', 'stats'];
+const PAGES = [
+  ['overview', 'dashboard'], ['settings', 'settings'], ['status', 'info'], ['log', 'list'],
+  ['techlog', 'terminal'], ['stats', 'chart'], ['access', 'key'],
+];
 
-function showApp(me) {
+async function startApp() {
+  await loadMeta();
+  setLanguage(state.meta.language);
   $('login').classList.add('hidden');
   $('app').classList.remove('hidden');
-  $('device-name').textContent = me.device || 'Kiosk';
-  $('device-mode').textContent = 'v' + (me.version || '');
-  renderNav();
-  go(location.hash.slice(1) || 'overview');
+  $('device-name').textContent = state.me.device || 'Kiosk';
+  $('device-mode').textContent = T(state.meta.mode === 'full' ? 'Полный режим' : 'Облегчённый режим') + ' · v' + (state.me.version || '');
+  fill($('sidebar-foot'), 
+    languageButton(),
+    h('button', { class: 'ghost', title: S.theme, onclick: toggleTheme }, icon('theme'), S.theme),
+    h('button', { class: 'ghost', onclick: logout }, icon('logout'), S.signOut));
+  route();
 }
 
-function renderNav() {
-  $('lang-toggle').textContent = state.lang === 'ru' ? 'EN' : 'RU';
-  $('logout').textContent = t('signOut');
-  const nav = $('nav');
-  nav.replaceChildren(...PAGES.map((p) => h('li', {}, h('a', { href: '#' + p, class: p === state.page ? 'active' : '' }, t(p)))));
+function toggleTheme() {
+  const dark = document.documentElement.dataset.theme === 'dark' ||
+    (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+  const next = dark ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('theme', next);
+}
+async function logout() { await fetch('/auth/logout', { credentials: 'same-origin' }); showLogin(); }
+
+function renderNav(page) {
+  fill($('nav'), ...PAGES.map(([p, ic]) => h('li', {},
+    h('a', { href: '#' + p, class: p === page ? 'active' : '' }, icon(ic), h('span', { class: 'lbl' }, S[p])))));
 }
 
-function go(page) {
-  if (!PAGES.includes(page)) page = 'overview';
+function route() {
+  const parts = (location.hash.slice(1) || 'overview').split('/');
+  const page = PAGES.some(([p]) => p === parts[0]) ? parts[0] : 'overview';
   stopLive();
-  state.page = page;
-  renderNav();
+  renderNav(page);
   const main = $('main');
-  main.replaceChildren(h('h1', {}, t(page)));
-  const fn = { overview, status, log, techlog, settings, tiles, media, commands, updates, config, access, stats }[page];
-  fn(main).catch((e) => main.append(h('p', { class: 'error' }, e.message)));
+  fill(main);
+  const fn = { overview, settings, status, log, techlog, stats, access }[page];
+  Promise.resolve(fn(main, parts.slice(1))).catch((e) => main.append(h('p', { class: 'error' }, e.message)));
+  window.scrollTo(0, 0);
 }
+const go = (hash) => { if (location.hash === '#' + hash) route(); else location.hash = hash; };
+
+function pageHead(title, iconName, backTo, extra) {
+  return h('div', { class: 'page-head' },
+    backTo ? h('button', { class: 'icon-btn ghost', title: S.back, onclick: () => go(backTo) }, icon('back')) : null,
+    iconName ? badge(iconName) : null,
+    h('h1', { class: 'grow' }, title), extra || null);
+}
+
+const sectionById = (id) => state.meta.sections.find((s) => s.id === id);
 
 // ------------------------------------------------------------------ overview
 
 async function overview(main) {
-  const banner = h('div', { class: 'status-banner ok' });
-  const stats = h('div', { class: 'tiles-stat' });
-  const img = h('img', { class: 'screenshot', alt: 'screenshot' });
-  const imgNote = h('p', { class: 'muted small' });
-  main.append(banner, stats, quickActions(), h('h2', {}, t('screen')), img, imgNote);
+  const [st] = await Promise.all([api('/api/v1/status')]);
+  const s = st.state;
+  const content = sectionById('content');
+  main.append(h('div', { class: 'page-head' }, h('div', { class: 'grow' },
+    h('h1', {}, st.device), h('div', { class: 'sub' }, T(state.meta.mode === 'full' ? 'Полный режим' : 'Облегчённый режим') + ' · ' + content.summary))));
 
-  async function refresh() {
-    const s = await api('/api/v1/status');
-    $('device-name').textContent = s.device;
-    $('device-mode').textContent = s.state.mode + ' · v' + s.state.appVersion;
-    const cls = s.problems ? 'bad' : s.warnings ? 'warn' : 'ok';
-    banner.className = 'status-banner ' + cls;
-    banner.replaceChildren(h('span', { class: 'dot ' + cls }), s.problems ? `${t('problems')}: ${s.problems}` : s.warnings ? `${t('allGood')} · ${t('warnings')}: ${s.warnings}` : t('allGood'));
-    const st = s.state;
-    const items = [
-      ['🔋', st.battery + '%' + (st.charging ? ' ⚡' : '')], ['📶', st.online ? (st.ssid || 'online') : 'offline'],
-      ['🖥', st.screenOn ? (st.screensaver ? 'screensaver' : 'on') : 'off'], ['🔒', st.locked ? 'locked' : 'unlocked'],
-      ['🌐', st.url || '—'], ['📦', st.freeStorageMb + ' MB'],
-    ];
-    stats.replaceChildren(...items.map(([k, v]) => h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v small' }, v))));
+  const problems = st.blocks.flatMap((b) => b.rows).filter((r) => r.state === 'problem');
+  const notes = st.blocks.flatMap((b) => b.rows).filter((r) => r.state === 'warn' && r.fixable);
+  main.append(healthBanner(problems.length, notes.length));
+
+  main.append(groupLabel(S.actions));
+  const rows = [];
+  if (!s.locked) {
+    rows.push(navRow('lock', 'Включить киоск снова', 'Администратор разблокировал планшет на планшете. Вернуть блокировку сейчас.', () => command('lockKiosk', {}, 'Киоск заблокирован').then(() => route())));
   }
+  rows.push(navRow('refresh', 'Обновить страницу', 'Загрузить сайт заново, если он завис или показывает старое.', () => command('reload', {}, 'Страница обновляется')));
+  rows.push(navRow('restart', 'Начать заново для следующего посетителя', 'Стереть всё, что ввёл посетитель, и открыть стартовую страницу.', () => command('resetSession', {}, 'Сеанс сброшен')));
+  rows.push(s.screenOn
+    ? navRow('screen', 'Погасить экран', 'В полном режиме экран гаснет сразу; в облегчённом — затемняется.', () => command('screenOff', {}, 'Экран погашен').then(() => setTimeout(route, 1500)))
+    : navRow('screen', 'Включить экран', 'Разбудить планшет. Если он спит от батареи, команда до него не дойдёт.', () => command('screenOn', {}, 'Экран включён').then(() => setTimeout(route, 1500))));
+  rows.push(s.screensaver
+    ? navRow('wallpaper', 'Остановить заставку', 'Вернуть на экран сайт или приложение.', () => command('stopScreensaver', {}, 'Заставка остановлена').then(() => setTimeout(route, 800)))
+    : navRow('wallpaper', 'Запустить заставку', 'Показать заставку прямо сейчас.', () => command('startScreensaver', {}, 'Заставка запущена').then(() => setTimeout(route, 800))));
+  rows.push(s.maintenance
+    ? navRow('build', 'Снять режим обслуживания', 'Посетители снова могут пользоваться планшетом.', () => command('maintenanceOff', {}, 'Обслуживание снято').then(() => setTimeout(route, 800)))
+    : navRow('build', 'Режим обслуживания', 'Закрыть экран надписью «Идёт обслуживание» и запретить касания.', () => command('maintenanceOn', {}, 'Режим обслуживания включён').then(() => setTimeout(route, 800))));
+  rows.push(navRow('power', 'Перезапустить киоск', 'Приложение закроется и откроется снова через пару секунд.', async () => {
+    if (await confirmDialog('Перезапустить киоск?', 'Панель на несколько секунд потеряет связь с планшетом.', 'Перезапустить')) command('restartApp', {}, 'Перезапуск…');
+  }));
+  if (state.meta.mode === 'full') {
+    rows.push(navRow('power', 'Перезагрузить планшет', 'Планшет выключится и включится, киоск откроется сам.', async () => {
+      if (await confirmDialog('Перезагрузить планшет?', 'Около минуты планшет будет недоступен.', 'Перезагрузить', true)) command('rebootDevice', { reason: 'web panel' }, 'Перезагрузка…');
+    }));
+  }
+  main.append(card(rows));
+
+  // Message on screen and opening an address
+  main.append(groupLabel('Сообщение и адрес'));
+  const msg = h('textarea', { rows: 2, placeholder: 'Например: «Перерыв 10 минут»' });
+  const dismiss = h('input', { type: 'checkbox', checked: true });
+  const secs = h('input', { type: 'number', value: 0, min: 0, class: 'secs' });
+  const url = h('input', { type: 'url', placeholder: 'https://' });
+  main.append(padCard(
+    h('div', { class: 'row' }, badge('message', null, true), h('b', {}, 'Сообщение на экран')),
+    h('p', { class: 'muted small' }, 'Текст поверх всего экрана планшета.'), msg,
+    h('div', { class: 'row' }, h('label', { class: 'check' }, dismiss, 'с кнопкой «Закрыть»'),
+      h('label', { class: 'check' }, 'скрыть через', h('span', { class: 'secs-wrap' }, secs), 'с (0 — не скрывать)')),
+    h('div', { class: 'row' },
+      h('button', { class: 'tonal', onclick: () => msg.value.trim() && command('showMessage', { text: msg.value.trim(), dismissible: dismiss.checked, seconds: parseInt(secs.value || '0', 10) }, 'Сообщение показано') }, icon('eye'), 'Показать'),
+      h('button', { onclick: () => command('hideMessage', {}, 'Сообщение скрыто') }, 'Скрыть'))),
+  padCard(
+    h('div', { class: 'row' }, badge('link', null, true), h('b', {}, 'Открыть адрес')),
+    h('p', { class: 'muted small' }, 'Только адреса из списка разрешённых.'),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('button', { class: 'tonal', onclick: () => url.value && command('loadUrl', { url: url.value }, 'Открывается') }, 'Открыть'))));
+
+  main.append(groupLabel(S.common));
+  main.append(card(
+    navRow(sectionById('content').icon, 'Что показывает киоск', content.summary, () => go('settings/content')),
+    navRow(sectionById('exit').icon, 'Выход и PIN', sectionById('exit').summary, () => go('settings/exit')),
+    navRow(sectionById('mqtt').icon, 'Home Assistant', sectionById('mqtt').summary, () => go('settings/mqtt'))));
+
+  if (problems.length || notes.length) {
+    main.append(groupLabel(S.attention));
+    main.append(card((problems.concat(notes)).map((r) => navRow(r.state === 'problem' ? 'error' : 'warning', r.title, r.value, null, r.state === 'problem' ? 'bad' : 'warn'))));
+  }
+
+  main.append(groupLabel('Экран планшета'));
+  const img = h('img', { class: 'screenshot', alt: 'Снимок экрана планшета' });
+  const note = h('div', { class: 'muted small' });
+  const refresh = h('button', { class: 'ghost', onclick: () => shot() }, icon('refresh'), 'Обновить снимок');
+  main.append(padCard(h('div', { class: 'row' }, note, h('div', { class: 'grow' }), refresh), img));
   async function shot() {
     try {
       const r = await api('/api/v1/screenshot', { raw: true });
@@ -232,88 +386,523 @@ async function overview(main) {
       const blob = await r.blob();
       if (img.src) URL.revokeObjectURL(img.src);
       img.src = URL.createObjectURL(blob);
-      imgNote.textContent = new Date().toLocaleTimeString();
-    } catch (_) { img.removeAttribute('src'); imgNote.textContent = t('screenshotNA'); }
+      note.textContent = L('Снято в ', 'Taken at ') + new Date().toLocaleTimeString(locale());
+    } catch (_) { img.removeAttribute('src'); note.textContent = T('Снимок недоступен: экран погашен или открыто другое приложение'); }
   }
-  await refresh(); shot();
-  state.timers.push(setInterval(refresh, 5000), setInterval(shot, 10000));
+  shot();
+  state.timers.push(setInterval(shot, 15000));
 }
 
-function quickActions() {
-  return h('div', { class: 'row' },
-    h('button', { onclick: () => command('reload') }, t('reload')),
-    h('button', { onclick: () => command('resetSession') }, t('resetSession')),
-    h('button', { onclick: () => command('home') }, t('home')),
-    h('button', { onclick: () => command('screenOn') }, t('screenOn')),
-    h('button', { onclick: () => command('screenOff') }, t('screenOff')),
-    h('button', { onclick: () => command('lockKiosk') }, t('lock')),
-  );
+function healthBanner(problems, notes) {
+  if (problems) return h('div', { class: 'banner bad' }, icon('error'), `${S.problems}: ${problems}`);
+  if (notes) return h('div', { class: 'banner warn' }, icon('warning'), `${S.notes}: ${notes}`);
+  return h('div', { class: 'banner ok' }, icon('ok'), S.allGood);
+}
+
+// ------------------------------------------------------------------ settings
+
+async function settings(main, path) {
+  const [data] = await Promise.all([api('/api/v1/settings'), loadMeta()]);
+  state.settings = data;
+  const section = path[0];
+  if (!section) return settingsHome(main, data);
+  const sec = sectionById(section);
+  if (!sec) return go('settings');
+  main.append(pageHead(sec.title, sec.icon, 'settings'));
+  const editors = { content: tilesEditor, exit: exitEditor, screensaver: mediaEditor, mqtt: mqttEditor, remote: remoteEditor, updates: updatesEditor, device: deviceEditor, network: networkInfo };
+  if (editors[section]) await editors[section](main, data);
+  if (section !== 'exit') paramList(main, data, section);
+}
+
+function settingsHome(main, data) {
+  main.append(h('div', { class: 'page-head' }, h('h1', { class: 'grow' }, S.settings)));
+  const q = h('input', { type: 'search', placeholder: S.find });
+  const results = h('div');
+  const lists = h('div');
+  main.append(h('div', { class: 'row' }, icon('search'), h('div', { class: 'grow' }, q)), results, lists);
+  const sectionList = (secs) => card(secs.map((s) => navRow(s.icon, s.title, s.summary, () => go('settings/' + s.id))));
+  function renderLists() {
+    const basic = state.meta.sections.filter((s) => s.basic);
+    const rest = state.meta.sections.filter((s) => !s.basic);
+    const toggle = switchEl(state.showMore, (v) => { state.showMore = v; renderLists(); });
+    fill(lists, groupLabel(S.essentials), sectionList(basic),
+      h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, S.moreSections), h('div', { class: 'desc' }, S.moreSectionsDesc)), toggle),
+      state.showMore ? sectionList(rest) : null);
+  }
+  q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase();
+    if (!t) { fill(results); lists.classList.remove('hidden'); return; }
+    lists.classList.add('hidden');
+    const found = data.defs.filter((d) => (d.title + ' ' + (d.description || '') + ' ' + d.key).toLowerCase().includes(t));
+    fill(results, groupLabel(L('Найдено: ', 'Found: ') + found.length), found.length ? card(found.map((d) => {
+      const sec = sectionById(d.section);
+      return navRow(sec.icon, d.title, sec.title + ' · ' + displayValue(d, d.value), () => { if (!d.basic) state.showMore = true; go('settings/' + d.section); });
+    })) : h('p', { class: 'muted' }, S.nothing));
+  });
+  renderLists();
+}
+
+function displayValue(d, v) {
+  if (d.type === 'bool') return v ? S.yes : S.no;
+  if (d.type === 'int') return v === 0 && d.zero ? d.zero : `${v}${d.unit ? ' ' + d.unit : ''}`;
+  if (d.type === 'choice') { const c = d.choices.find((x) => x.value === v); return c ? c.title : v; }
+  if (d.type === 'list') return (v || []).length ? (v[0] === '*' ? L('все', 'all') : v.join(', ')) : '—';
+  if (d.type === 'structured') return Array.isArray(v) ? v.length + L(' шт.', ' items') : '';
+  return v || '—';
+}
+
+function paramList(main, data, section) {
+  const defs = data.defs.filter((d) => d.section === section && d.type !== 'structured');
+  if (!defs.length) return;
+  const basic = defs.filter((d) => d.basic);
+  const more = defs.filter((d) => !d.basic);
+  let expanded = state.showMore || !basic.length;
+  const holder = h('div');
+  main.append(groupLabel('Параметры'), holder);
+  function render() {
+    const shown = expanded ? defs : basic;
+    fill(holder, card(shown.map((d) => settingRow(d))),
+      !expanded && more.length ? h('button', { class: 'ghost more-btn', onclick: () => { expanded = true; render(); } }, icon('expandMore'), T(S.morePrefix) + more.length) : null);
+  }
+  render();
+}
+
+function settingRow(d) {
+  const err = h('div', { class: 'err' });
+  const changed = JSON.stringify(d.value) !== JSON.stringify(d.default);
+  const save = async (value) => {
+    err.textContent = '';
+    try { await patch({ [d.key]: value }); d.value = value; toast(S.saved); title.classList.toggle('changed', JSON.stringify(value) !== JSON.stringify(d.default)); } catch (e) { err.textContent = e.message; }
+  };
+  const title = h('div', { class: 'title' + (changed ? ' changed' : '') }, d.title);
+  const zeroHint = d.type === 'int' && d.zero ? `0 — ${d.zero}` : '';
+  const why = !d.available ? (d.fullOnly ? S.fullOnly : S.lightOnly) : [d.description, zeroHint].filter(Boolean).join('. ');
+  return h('div', { class: 'set-row' + (d.available ? '' : ' unavailable') },
+    h('div', { class: 'grow' }, title, why ? h('div', { class: 'desc' }, why) : null, err),
+    h('div', { class: 'ctl' }, control(d, save, !d.available)));
+}
+
+function control(d, save, disabled) {
+  if (d.type === 'bool') return switchEl(d.value, save, disabled);
+  if (d.type === 'choice') {
+    const s = h('select', { disabled }, d.choices.map((c) => h('option', { value: c.value }, c.title)));
+    s.value = d.value; s.addEventListener('change', () => save(s.value)); return s;
+  }
+  if (d.type === 'int') {
+    const range = d.max - d.min;
+    if (range <= 60 && !d.zero) {
+      // Small ranges: − value + like on the tablet.
+      const box = h('div');
+      const draw = (v) => fill(box, stepper(v, d.min, d.max, d.unit || '', async (nv) => { await save(nv); draw(d.value); }, range > 30 ? 5 : 1));
+      draw(d.value); return box;
+    }
+    if (d.unit === '%' && !d.zero) {
+      // Percentages: a slider with the value next to it.
+      const out = h('span', { class: 'range-val' }, d.value + '%');
+      const r = h('input', { type: 'range', min: d.min, max: d.max, value: d.value, disabled });
+      r.addEventListener('input', () => { out.textContent = r.value + '%'; });
+      r.addEventListener('change', () => save(parseInt(r.value, 10)));
+      return h('div', { class: 'range' }, r, out);
+    }
+    const input = h('input', { type: 'number', min: d.zero ? 0 : d.min, max: d.max, value: d.value, disabled });
+    input.addEventListener('change', () => save(parseInt(input.value, 10)));
+    return h('div', { class: 'num' }, input, d.unit ? h('span', { class: 'muted small' }, d.unit) : null);
+  }
+  if (d.type === 'list') {
+    const ta = h('textarea', { rows: 3, disabled, placeholder: 'по одному в строке' });
+    ta.value = (d.value || []).join('\n');
+    ta.addEventListener('change', () => save(ta.value.split('\n').map((x) => x.trim()).filter(Boolean)));
+    return ta;
+  }
+  const input = h('input', { type: d.type === 'color' ? 'color' : 'text', value: d.value, disabled });
+  input.addEventListener('change', () => save(input.value.trim()));
+  return input;
+}
+
+// ---- What the kiosk shows (tiles)
+
+async function tilesEditor(main) {
+  const original = await api('/api/v1/tiles');
+  let tiles = JSON.parse(JSON.stringify(original));
+  const id = () => Math.random().toString(36).slice(2, 10);
+  main.append(h('p', { class: 'muted' }, 'Одна плитка открывается сразу на весь экран. Если плиток несколько, посетитель видит домашний экран и выбирает сам.'));
+  main.append(h('div', { class: 'add-buttons' },
+    h('button', { class: 'add-btn', onclick: () => siteDialog(null) }, icon('add'), icon('globe'), h('div', {}, h('div', { class: 't' }, 'Добавить сайт'), h('div', { class: 'd' }, 'Адрес в интернете'))),
+    h('button', { class: 'add-btn', onclick: () => appDialog() }, icon('add'), icon('apps'), h('div', {}, h('div', { class: 't' }, 'Добавить приложение'), h('div', { class: 'd' }, 'Установленное на планшете')))));
+  const list = h('div', { class: 'card' });
+  const bar = h('div');
+  main.append(groupLabel('Плитки'), list, bar);
+
+  function render() {
+    fill(list, ...(tiles.length ? tiles.map((t, i) => tileRow(t, i)) : [h('p', { class: 'muted empty' }, 'Пока ничего не выбрано')]));
+    const changed = JSON.stringify(tiles) !== JSON.stringify(original);
+    fill(bar, changed ? h('div', { class: 'save-bar' }, h('div', { class: 'grow' }, 'Есть несохранённые изменения'),
+      h('button', { onclick: () => { tiles = JSON.parse(JSON.stringify(original)); render(); } }, 'Отменить'),
+      h('button', { class: 'primary', onclick: saveTiles, disabled: !tiles.length }, S.save)) : null);
+  }
+  function tileRow(t, i) {
+    const pic = t.type === 'app' ? h('img', { src: `/api/v1/apps/${encodeURIComponent(t.packageName)}/icon`, alt: '' }) : badge('globe');
+    const sub = (t.type === 'site' ? L('Сайт · ', 'Website · ') + t.url : L('Приложение · ', 'App · ') + t.packageName) + (tiles.length === 1 ? L(' · открывается сразу', ' · opens directly') : '');
+    return h('div', { class: 'tile-card' }, pic,
+      h('div', { class: 'grow', onclick: () => t.type === 'site' && siteDialog(t) }, h('div', { class: 'title' }, t.title || t.url || t.packageName), h('div', { class: 'desc muted small' }, sub)),
+      h('button', { class: 'icon-btn ghost', title: 'Выше', disabled: i === 0, onclick: () => { [tiles[i - 1], tiles[i]] = [tiles[i], tiles[i - 1]]; render(); } }, icon('up')),
+      h('button', { class: 'icon-btn ghost', title: 'Ниже', disabled: i === tiles.length - 1, onclick: () => { [tiles[i + 1], tiles[i]] = [tiles[i], tiles[i + 1]]; render(); } }, icon('down')),
+      h('button', { class: 'icon-btn ghost danger', title: S.del, onclick: () => { tiles.splice(i, 1); render(); } }, icon('delete')));
+  }
+  function siteDialog(existing) {
+    dialog(existing ? 'Сайт' : 'Новый сайт', (d, close) => {
+      const url = h('input', { type: 'url', placeholder: 'https://example.com', value: existing ? existing.url : '' });
+      const title = h('input', { type: 'text', value: existing ? existing.title : '' });
+      const err = h('div', { class: 'error' });
+      d.append(h('label', { class: 'field' }, h('span', {}, 'Адрес сайта'), url), h('label', { class: 'field' }, h('span', {}, 'Название на плитке (можно оставить пустым)'), title), err,
+        h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel), h('button', { class: 'primary', onclick: () => {
+          let u = url.value.trim();
+          if (u && !/^https?:\/\//.test(u)) u = 'https://' + u;
+          let host = '';
+          try { host = new URL(u).hostname; } catch (_) { host = ''; }
+          if (!host || !host.includes('.') && host !== 'localhost') { err.textContent = T('Проверьте адрес: например https://example.com'); return; }
+          if (existing) { existing.url = u; existing.title = title.value.trim() || host; } else tiles.push({ id: id(), type: 'site', title: title.value.trim() || host, url: u });
+          close(); render();
+        } }, existing ? S.done : S.add)));
+      setTimeout(() => url.focus(), 50);
+    });
+  }
+  async function appDialog() {
+    const apps = await api('/api/v1/apps');
+    dialog('Выберите приложение', (d, close) => {
+      const q = h('input', { type: 'search', placeholder: S.search });
+      const listEl = h('div', { class: 'app-list' });
+      const draw = () => fill(listEl, ...apps.filter((a) => !q.value || (a.label + a.package).toLowerCase().includes(q.value.toLowerCase())).map((a) =>
+        h('div', { class: 'app-item', onclick: () => { tiles.push({ id: id(), type: 'app', title: a.label, packageName: a.package }); close(); render(); } },
+          h('img', { src: `/api/v1/apps/${encodeURIComponent(a.package)}/icon`, alt: '', loading: 'lazy' }),
+          h('div', {}, h('div', {}, a.label), h('div', { class: 'muted small' }, a.package)))));
+      q.addEventListener('input', draw);
+      d.append(q, listEl, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel)));
+      draw();
+      setTimeout(() => q.focus(), 50);
+    });
+  }
+  async function saveTiles() {
+    try {
+      await api('/api/v1/tiles', { method: 'PUT', body: JSON.stringify(tiles), headers: { 'Content-Type': 'application/json' } });
+      toast(S.saved); await loadMeta(); go('settings/content');
+    } catch (e) { toast(e.message); }
+  }
+  render();
+}
+
+// ---- Exit and PIN
+
+function exitEditor(main, data) {
+  const v = (k) => data.defs.find((d) => d.key === k).value;
+  const holder = h('div', { class: 'stack' });
+  main.append(h('p', { class: 'muted' }, 'Чтобы открыть панель администратора на планшете, сделайте любой из включённых жестов и введите PIN. Посетители о жестах не знают.'),
+    h('div', { class: 'banner draft warn' }, h('div', { class: 'row' }, icon('warning'), h('b', {}, 'Изменили жест — проверьте его на планшете.')),
+      h('div', { class: 'small muted' }, 'На планшете изменения жеста сохраняются только после проверки. Здесь они сохраняются сразу, поэтому сначала убедитесь, что новый жест у вас получается; если что-то не так, исправьте его здесь же.')),
+    holder);
+  const set = async (key, value) => {
+    try { await patch({ [key]: value }); data.defs.find((d) => d.key === key).value = value; draw(); toast(S.saved); } catch (e) { toast(e.message); }
+  };
+  function cornerPicker(key) {
+    const cur = v(key);
+    const pos = { topLeft: 'tl', topRight: 'tr', bottomLeft: 'bl', bottomRight: 'br' };
+    return h('div', { class: 'corner-picker' }, h('div', { class: 'label' }, state.meta.corners[cur] || cur),
+      Object.entries(pos).map(([c, cls]) => h('button', { type: 'button', class: cls + (c === cur ? ' on' : ''), title: state.meta.corners[c], onclick: () => set(key, c) }, c === cur ? icon('touch') : null)));
+  }
+  function gestureCard(iconName, title, desc, key, body) {
+    const on = v(key);
+    return card(h('div', { class: 'nav-row static' }, badge(iconName), h('div', { class: 'grow' }, h('div', { class: 'title' }, title), h('div', { class: 'desc' }, desc)), switchEl(on, (x) => set(key, x))),
+      on ? h('div', { class: 'gesture-body' }, body) : null);
+  }
+  // Ranges come from the setting definitions, like the generic rows.
+  const def = (k) => data.defs.find((d) => d.key === k);
+  const step = (k, unit, by = 1) => stepper(v(k), def(k).min, def(k).max, unit, (x) => set(k, x), by);
+  const line = (label, ctl) => h('div', { class: 'line' }, h('span', {}, label), ctl);
+  function draw() {
+    fill(holder, 
+      gestureCard('touch', 'Быстрые касания в углу', 'Несколько быстрых касаний в одном углу экрана', 'exit.taps.enabled', [
+        line('Угол', cornerPicker('exit.taps.corner')),
+        line('Сколько касаний', step('exit.taps.count', '')),
+        line('Успеть за', step('exit.taps.windowSec', 'с'))]),
+      gestureCard('hand', 'Удержание пальца в углу', 'Прижать палец в углу и не двигать', 'exit.hold.enabled', [
+        line('Угол', cornerPicker('exit.hold.corner')),
+        line('Сколько держать', step('exit.hold.seconds', 'с'))]),
+      gestureCard('swipe', 'Серия смахиваний', 'Провести по экрану несколько раз подряд. Работает на экранах киоска, но не внутри приложений с плиток', 'exit.swipes.enabled', [
+        line('Куда вести палец', h('div', { class: 'dir-picker' }, [['left', 'arrowLeft', 'влево'], ['right', 'arrowRight', 'вправо'], ['up', 'arrowUp', 'вверх'], ['down', 'arrowDown', 'вниз']].map(([dir, ic, label]) =>
+          h('button', { type: 'button', class: v('exit.swipes.direction') === dir ? 'on' : '', onclick: () => set('exit.swipes.direction', dir) }, icon(ic), label)))),
+        h('div', {}, h('div', {}, 'Сколькими пальцами одновременно'),
+          h('div', { class: 'muted small' }, 'Одним пальцем посетители листают страницу, поэтому жест лучше делать двумя пальцами: так он не сработает случайно.')),
+        segmented([[1, '1 палец'], [2, '2 пальца'], [3, '3 пальца']], v('exit.swipes.fingers'), (x) => set('exit.swipes.fingers', x)),
+        line('Сколько раз провести', step('exit.swipes.count', ''))]),
+      card(navRow('password', 'Сменить PIN', '6–12 цифр, не 000000 и не 123456', () => pinDialog()),
+        h('div', { class: 'set-row' }, h('div', { class: 'grow' }, 'Закрывать ввод PIN через'), step('exit.pinPromptTimeoutSec', 'с', 5))));
+  }
+  draw();
+}
+
+function pinDialog() {
+  dialog('Новый PIN', (d, close) => {
+    const pin = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: '6–12 цифр' });
+    const again = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: 'Повторите PIN' });
+    const err = h('div', { class: 'error' });
+    d.append(pin, h('div', { class: 'gap' }), again, err, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel),
+      h('button', { class: 'primary', onclick: async () => {
+        if (pin.value !== again.value) { err.textContent = T('PIN не совпадает'); return; }
+        try { await api('/api/v1/pin', { method: 'POST', body: { pin: pin.value } }); toast('PIN изменён'); close(); } catch (e) { err.textContent = e.message; }
+      } }, S.save)));
+  });
+}
+
+// ---- Screensaver media
+
+async function mediaEditor(main, data) {
+  const v = (k) => data.defs.find((d) => d.key === k).value;
+  const input = h('input', { type: 'file', multiple: true, class: 'hidden', accept: '.jpg,.jpeg,.png,.webp,.mp4,.m4v,.zip' });
+  const drop = h('div', { class: 'dropzone', onclick: () => input.click() }, icon('upload'), 'Перетащите картинки или видео сюда или нажмите, чтобы выбрать', h('div', { class: 'small' }, 'JPEG, PNG, WebP, MP4 или ZIP с ними'));
+  const list = h('div', { class: 'card' });
+  main.append(groupLabel('Картинки и видео заставки'), drop, input, h('div', { class: 'gap' }), list);
+  const upload = async (files) => {
+    for (const f of files) {
+      const fd = new FormData(); fd.append('file', f, f.name);
+      try { await api('/api/v1/media', { method: 'POST', body: fd }); toast(L('Загружено: ', 'Uploaded: ') + f.name); } catch (e) { toast(e.message); }
+    }
+    load();
+  };
+  input.addEventListener('change', () => upload(input.files));
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files); });
+  async function load() {
+    const files = await api('/api/v1/media');
+    const playlist = v('screensaver.playlist.items') || [];
+    fill(list, ...(files.length ? files.map((m) => h('div', { class: 'tile-card' }, badge(m.video ? 'wallpaper' : 'eye', null, true),
+      h('div', { class: 'grow' }, h('div', {}, m.name), h('div', { class: 'muted small' }, (m.size / 1048576).toFixed(1) + L(' МБ · ', ' MB · ') + T(m.video ? 'видео' : 'картинка'))),
+      !m.video ? h('label', { class: 'check' }, h('input', { type: 'radio', name: 'img', checked: v('screensaver.image') === m.name, onchange: async () => { await patch({ 'screensaver.image': m.name }); data.defs.find((d) => d.key === 'screensaver.image').value = m.name; toast(S.saved); } }), 'картинка') : null,
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: playlist.includes(m.name), onchange: async (e) => {
+        const next = e.target.checked ? playlist.concat(m.name) : playlist.filter((x) => x !== m.name);
+        await patch({ 'screensaver.playlist.items': next }); data.defs.find((d) => d.key === 'screensaver.playlist.items').value = next; toast(S.saved); load();
+      } }), 'в слайдах'),
+      h('button', { class: 'icon-btn ghost danger', title: S.del, onclick: async () => { if (await confirmDialog('Удалить файл?', m.name, S.del, true)) { await api('/api/v1/media/' + encodeURIComponent(m.name), { method: 'DELETE' }); load(); } } }, icon('delete'))))
+      : [h('p', { class: 'muted empty' }, 'Файлов пока нет')]));
+  }
+  load();
+}
+
+// ---- Home Assistant, remote access, updates, device, network
+
+function mqttEditor(main) {
+  const sec = sectionById('mqtt');
+  main.append(card(
+    navRow('cloud', 'Состояние', sec.summary, null),
+    navRow('key', 'Пароль брокера', 'Задать или сменить пароль для подключения к MQTT', () => secretDialog('Пароль брокера MQTT', '/api/v1/mqtt/password', 'password'))));
+}
+
+function remoteEditor(main) {
+  main.append(card(
+    navRow('key', 'Пароль этой панели', 'Сменить пароль входа', () => go('access')),
+    navRow('key', 'Токены API', 'Ключи для скриптов и Home Assistant', () => go('access'))));
+}
+
+function secretDialog(title, url, field) {
+  dialog(title, (d, close) => {
+    const input = h('input', { type: 'password', autocomplete: 'new-password' });
+    const err = h('div', { class: 'error' });
+    d.append(input, err, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel),
+      h('button', { class: 'primary', onclick: async () => { try { await api(url, { method: 'POST', body: { [field]: input.value } }); toast(S.saved); close(); } catch (e) { err.textContent = e.message; } } }, S.save)));
+  });
+}
+
+async function updatesEditor(main) {
+  const st = await api('/api/v1/status');
+  const rows = st.blocks.flatMap((b) => b.rows).filter((r) => ['version', 'lastCheck', 'available'].includes(r.id));
+  const file = h('input', { type: 'file', accept: '.apk', class: 'hidden' });
+  const now = h('input', { type: 'checkbox' });
+  file.addEventListener('change', async () => {
+    if (!file.files[0]) return;
+    const fd = new FormData(); fd.append('file', file.files[0], file.files[0].name);
+    try { const r = await api('/api/v1/update/upload' + (now.checked ? '?install=now' : ''), { method: 'POST', body: fd }); toast(L('Загружена версия ', 'Downloaded version ') + r.version); } catch (e) { toast(e.message); }
+  });
+  main.append(card(rows.map((r) => navRow('update', r.title, r.value, null)),
+    navRow('sync', 'Проверить обновление сейчас', 'Запросить файл описания по адресу из настроек', async () => { try { const r = await api('/api/v1/update/check', { method: 'POST' }); toast(r.update ? L('Загружена версия ', 'Downloaded version ') + r.version : (r.error || 'Обновлений нет')); } catch (e) { toast(e.message); } }),
+    navRow('upload', 'Загрузить APK', 'Новая версия этого приложения, подписанная тем же ключом', () => file.click()),
+    navRow('download', 'Установить загруженное обновление', 'Полный режим ставит без вопросов, облегчённый спросит на экране', async () => { try { await api('/api/v1/update/install', { method: 'POST' }); toast('Установка…'); } catch (e) { toast(e.message); } })),
+  h('label', { class: 'check' }, now, 'устанавливать сразу после загрузки'), file);
+}
+
+function deviceEditor(main) {
+  main.append(card(
+    navRow('download', 'Скачать настройки', 'Файл JSON для переноса на другой планшет. PIN и пароли в него не входят', () => { location.href = '/api/v1/config/export'; }),
+    navRow('importExport', 'Загрузить настройки', 'Показать, что изменится, и применить', () => importDialog()),
+    navRow('build', 'Архив диагностики', 'Состояние, настройки, журнал за 7 дней — для техподдержки', () => { location.href = '/api/v1/diagnostics'; })));
+}
+
+function importDialog() {
+  dialog('Загрузить настройки', (d, close) => {
+    const file = h('input', { type: 'file', accept: '.json' });
+    const out = h('div');
+    let text = '';
+    file.addEventListener('change', async () => {
+      text = await file.files[0].text();
+      try {
+        const r = await api('/api/v1/config/import', { method: 'POST', body: text, headers: { 'Content-Type': 'application/json' } });
+        fill(out, h('p', {}, r.diff.length ? L('Изменится параметров: ', 'Settings that will change: ') + r.diff.length : 'Изменений нет'),
+          h('div', { class: 'small mono' }, r.diff.slice(0, 30).map((x) => h('div', {}, `${state.meta.settingTitles[x.key] || x.key}: ${JSON.stringify(x.old)} → ${JSON.stringify(x.new)}`))));
+      } catch (e) { fill(out, h('p', { class: 'error' }, e.message)); }
+    });
+    d.append(h('p', { class: 'muted small' }, 'Удалённый доступ и PIN при загрузке не меняются.'), file, out,
+      h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel), h('button', { class: 'primary', onclick: async () => {
+        if (!text) return;
+        try { const r = await api('/api/v1/config/import?apply=1', { method: 'POST', body: text, headers: { 'Content-Type': 'application/json' } }); toast(L('Применено: ', 'Applied: ') + r.applied.length); close(); route(); } catch (e) { toast(e.message); }
+      } }, 'Применить')));
+  });
+}
+
+function networkInfo(main) {
+  main.append(card(navRow('wifi', 'Wi-Fi', sectionById('network').summary + L('. Подключиться к другой сети можно на самом планшете: Настройки → Сеть → Wi-Fi.', '. To join another network, use the tablet itself: Settings → Network → Wi-Fi.'), null)));
 }
 
 // ------------------------------------------------------------------ status
 
 async function status(main) {
+  main.append(h('div', { class: 'page-head' }, h('h1', { class: 'grow' }, S.status)));
   const holder = h('div');
   main.append(holder);
+  const open = new Set();
   async function refresh() {
-    const s = await api('/api/v1/status');
-    holder.replaceChildren(...s.blocks.map((b) => [
-      h('h2', {}, b.title),
-      h('table', {}, ...b.rows.map((r) => h('tr', {}, h('td', { class: 'k' }, h('span', { class: 'dot ' + r.state }), ' ', r.title), h('td', {}, r.value)))),
-    ]).flat());
+    const st = await api('/api/v1/status');
+    const s = st.state;
+    const rows = st.blocks.flatMap((b) => b.rows);
+    const attention = rows.filter((r) => r.state === 'problem' || r.state === 'warn');
+    const mqtt = rows.find((r) => r.id === 'mqtt');
+    const tiles = [
+      ['security', 'Защита', !s.locked ? 'разблокирован' : (s.mode === 'full' ? 'полный режим' : 'облегчённый'), !s.locked || s.mode !== 'full' ? 'warn' : ''],
+      [s.online ? 'wifi' : 'wifiOff', 'Сеть', s.online ? (s.ssid || 'подключено') : 'нет сети', s.online ? '' : 'bad'],
+      [s.charging ? 'charging' : 'battery', 'Батарея', s.battery + '%' + (s.charging ? L(', заряжается', ', charging') : ''), s.battery <= 10 && !s.charging ? 'bad' : (s.battery <= 20 && !s.charging ? 'warn' : '')],
+      ['screen', 'Экран', s.screensaver ? 'заставка' : (s.screenOn ? 'включён' : 'погашен'), ''],
+      ['cloud', 'Связь', mqtt && mqtt.state === 'problem' ? 'ошибка MQTT' : L('веб-панель', 'web panel') + (mqtt && /подключено|connected/i.test(mqtt.value) ? L(' и Home Assistant', ' and Home Assistant') : ''), mqtt && mqtt.state === 'problem' ? 'bad' : ''],
+      ['update', 'Версия', s.appVersion, ''],
+    ];
+    fill(holder, 
+      h('div', { class: 'glance' }, tiles.map(([ic, k, v, kind]) => h('div', { class: 'tile ' + kind }, h('div', { class: 'k' }, icon(ic), k), h('div', { class: 'v' }, v)))),
+      attention.length ? [groupLabel(S.attention), card(attention.map((r) => navRow(r.state === 'problem' ? 'error' : 'warning', r.title, r.value, null, r.state === 'problem' ? 'bad' : 'warn')))] : null,
+      groupLabel(S.details),
+      h('div', { class: 'stack' }, st.blocks.map((b) => {
+        const worst = b.rows.some((r) => r.state === 'problem') ? 'problem' : b.rows.some((r) => r.state === 'warn') ? 'warn' : 'ok';
+        const isOpen = open.has(b.title);
+        return card(h('div', { class: 'collapse-head', onclick: () => { if (isOpen) open.delete(b.title); else open.add(b.title); refresh(); } },
+          h('span', { class: 'dot ' + worst }), h('div', { class: 'grow' }, b.title), icon(isOpen ? 'expandLess' : 'expandMore')),
+        isOpen ? h('div', { class: 'collapse-body' }, b.rows.map((r) => h('div', { class: 'kv' }, h('span', { class: 'dot ' + r.state }), h('div', {}, r.title), h('div', { class: 'v' }, r.value)))) : null);
+      })));
   }
   await refresh();
-  state.timers.push(setInterval(refresh, 4000));
+  state.timers.push(setInterval(refresh, 5000));
 }
 
-// ------------------------------------------------------------------ log (events)
+// ------------------------------------------------------------------ log
+
+function eventTitle(e) {
+  const t = state.meta.events[e.code];
+  if (e.code === 'page_error') return t + (e.message.includes(': ') ? ' (' + e.message.split(': ').pop() + ')' : '');
+  return t || e.message;
+}
+function eventSubtitle(e) {
+  const cat = state.meta.categories[e.category];
+  const parts = [cat ? cat.title : e.category];
+  const d = e.data || {};
+  if (e.code === 'setting_changed' && d.key) parts.push((state.meta.settingTitles[d.key] || d.key) + (d.new ? ' → ' + String(d.new).replace(/^"|"$/g, '').slice(0, 60) : ''));
+  else if (e.code === 'page_log') parts.push(e.message);
+  else if (state.meta.events[e.code]) ['package', 'url', 'command', 'reason', 'ip'].forEach((k) => { if (d[k] && d[k] !== 'null') parts.push(d[k]); });
+  return parts.join(' · ');
+}
+function dayLabel(ts) {
+  const d = new Date(ts); const t = new Date(); const y = new Date(Date.now() - 86400000);
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  if (same(d, t)) return S.today;
+  if (same(d, y)) return S.yesterday;
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
+}
 
 async function log(main) {
-  const level = h('select', {}, h('option', { value: '' }, t('anyLevel')), h('option', { value: 'warning' }, t('warnPlus')), h('option', { value: 'problem' }, t('problemsOnly')));
-  const cats = ['', 'lifecycle', 'kiosk', 'security', 'browser', 'apps', 'session', 'power', 'network', 'remote', 'settings', 'maintenance', 'motion'];
-  const category = h('select', {}, ...cats.map((c) => h('option', { value: c }, c || t('anyCategory'))));
-  const q = h('input', { placeholder: t('search') });
-  const box = h('div', { class: 'log' });
-  const exp = (fmt) => () => { location.href = `/api/v1/events/export?format=${fmt}&level=${level.value}&category=${category.value}&q=${encodeURIComponent(q.value)}`; };
-  main.append(h('div', { class: 'row' }, level, category, h('div', { class: 'grow' }, q),
-    h('button', { onclick: exp('jsonl') }, t('export') + ' JSONL'), h('button', { onclick: exp('csv') }, 'CSV')), h('p'), box);
-
-  const line = (e) => h('div', { class: e.level }, `${new Date(e.ts).toLocaleString()}  ${e.level.padEnd(7)} ${e.category}/${e.code}  ${e.message}  [${e.source}]`);
-  async function load() {
-    const list = await api(`/api/v1/events?limit=500&level=${level.value}&category=${category.value}&q=${encodeURIComponent(q.value)}`);
-    box.replaceChildren(...list.map(line));
+  let level = '';
+  let category = '';
+  let text = '';
+  const listEl = h('div');
+  main.append(pageHead(S.log, null, null, h('button', { class: 'tonal', onclick: () => exportDialog(level, category) }, icon('download'), S.export)));
+  const levelSeg = h('div');
+  const q = h('input', { type: 'search', placeholder: S.search });
+  const cat = h('select', {}, h('option', { value: '' }, S.allCats), Object.entries(state.meta.categories).map(([k, c]) => h('option', { value: k }, c.title)));
+  main.append(h('div', { class: 'log-tools' }, levelSeg, h('div', { class: 'grow' }, q), h('div', {}, cat)), listEl);
+  const drawSeg = () => fill(levelSeg, segmented([['', S.all], ['warning', S.important], ['problem', S.onlyProblems]], level, (v) => { level = v; drawSeg(); load(); }));
+  drawSeg();
+  let events = [];
+  const open = new Set();
+  function render() {
+    let lastDay = '';
+    const out = [];
+    for (const e of events) {
+      const day = dayLabel(e.ts);
+      if (day !== lastDay) { out.push(h('div', { class: 'day' }, day)); lastDay = day; }
+      const kind = e.level === 'problem' ? 'bad' : e.level === 'warning' ? 'warn' : '';
+      const ic = e.level === 'problem' ? 'error' : e.level === 'warning' ? 'warning' : (state.meta.categories[e.category] ? state.meta.categories[e.category].icon : 'info');
+      const isOpen = open.has(e.id);
+      out.push(h('div', { class: 'ev' + (e.level === 'problem' ? ' problem' : ''), onclick: () => { if (isOpen) open.delete(e.id); else open.add(e.id); render(); } },
+        badge(ic, kind, true),
+        h('div', { class: 'grow' }, h('div', { class: 'title' }, eventTitle(e)), h('div', { class: 'desc' }, eventSubtitle(e)),
+          isOpen ? h('div', { class: 'details' }, `${T(S.code)}: ${e.category}/${e.code}\n${T(S.source)}: ${e.source}\n${e.message}` + (e.data ? '\n' + JSON.stringify(e.data, null, 1).slice(0, 800) : '')) : null),
+        h('div', { class: 'time' }, new Date(e.ts).toLocaleTimeString(locale()))));
+    }
+    fill(listEl, ...(out.length ? out : [h('p', { class: 'muted' }, S.noEntries)]));
   }
-  [level, category].forEach((x) => x.addEventListener('change', load));
-  q.addEventListener('input', () => { clearTimeout(q.timer); q.timer = setTimeout(load, 300); });
+  async function load() {
+    events = await api(`/api/v1/events?limit=500&level=${level}&category=${category}&q=${encodeURIComponent(text)}`);
+    render();
+  }
+  cat.addEventListener('change', () => { category = cat.value; load(); });
+  q.addEventListener('input', () => { clearTimeout(q.timer); q.timer = setTimeout(() => { text = q.value.trim(); load(); }, 300); });
   await load();
   const es = new EventSource('/api/v1/events/stream');
   es.addEventListener('event', (ev) => {
     const e = JSON.parse(ev.data);
-    if (category.value && e.category !== category.value) return;
-    if (level.value === 'problem' && e.level !== 'problem') return;
-    if (level.value === 'warning' && e.level === 'info') return;
-    if (q.value && !(e.message + e.code).toLowerCase().includes(q.value.toLowerCase())) return;
-    box.prepend(line(e));
+    if (category && e.category !== category) return;
+    if (level === 'problem' && e.level !== 'problem') return;
+    if (level === 'warning' && e.level === 'info') return;
+    if (text && !(eventTitle(e) + e.message).toLowerCase().includes(text.toLowerCase())) return;
+    events.unshift(e); render();
   });
   state.streams.push(es);
 }
 
-// ------------------------------------------------------------------ technical log (spec 15.3)
+function exportDialog(level, category) {
+  dialog('Экспорт журнала', (d, close) => {
+    let period = 7; let fmt = 'csv';
+    const periodSeg = h('div'); const fmtSeg = h('div');
+    const drawP = () => fill(periodSeg, segmented([[1, '24 часа'], [7, '7 дней'], [0, 'Весь журнал']], period, (v) => { period = v; drawP(); }));
+    const drawF = () => fill(fmtSeg, segmented([['csv', 'Таблица (CSV, Excel)'], ['jsonl', 'Для техподдержки (JSON)']], fmt, (v) => { fmt = v; drawF(); }));
+    drawP(); drawF();
+    d.append(h('p', { class: 'muted' }, L('Файл скачается на этот компьютер.', 'The file downloads to this computer.') + (level || category ? L(' Учитываются фильтры журнала.', ' The log filters apply.') : '')),
+      h('div', { class: 'stack' }, h('b', {}, 'За какой период'), periodSeg, h('b', {}, 'Формат'), fmtSeg),
+      h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.close), h('button', { class: 'primary', onclick: () => {
+        const since = period ? Date.now() - period * 86400000 : '';
+        location.href = `/api/v1/events/export?format=${fmt}&since=${since}&level=${level}&category=${category}`;
+        close();
+      } }, icon('download'), 'Скачать')));
+  });
+}
+
+// ------------------------------------------------------------------ technical log
 
 async function techlog(main) {
-  const box = h('div', { class: 'log' });
+  const box = h('div', { class: 'techlog' });
   let paused = false;
-  const pauseBtn = h('button', { onclick: () => { paused = !paused; pauseBtn.textContent = paused ? t('resume') : t('pause'); } }, t('pause'));
-  const verbose = h('input', { type: 'checkbox' });
-  verbose.addEventListener('change', async () => {
-    try { await api('/api/v1/settings', { method: 'PATCH', body: { 'log.verbose': verbose.checked } }); toast(t('saved')); } catch (e) { toast(e.message); }
-  });
-  const settingsData = await api('/api/v1/settings').catch(() => null);
-  if (settingsData) verbose.checked = !!(settingsData.defs.find((d) => d.key === 'log.verbose') || {}).value;
-  main.append(h('div', { class: 'row' }, pauseBtn, h('label', { class: 'row' }, verbose, 'verbose (1h)')), h('p'), box);
+  const pauseBtn = h('button', { onclick: () => { paused = !paused; pauseBtn.lastChild.textContent = T(paused ? 'Продолжить' : 'Пауза'); } }, icon('eye'), h('span', {}, 'Пауза'));
+  const verbose = (state.settings || await api('/api/v1/settings')).defs.find((x) => x.key === 'log.verbose');
+  main.append(pageHead('Технический лог', 'terminal', null), h('p', { class: 'muted' }, 'Сообщения самого приложения и консоль страницы. Последние 5000 строк, хранятся только в памяти.'),
+    h('div', { class: 'row' }, pauseBtn, h('div', { class: 'grow' }), h('span', {}, 'Подробно (на 1 час)'),
+      switchEl(verbose.value, async (x) => { try { await patch({ 'log.verbose': x }); toast(S.saved); } catch (e) { toast(e.message); } })),
+    h('div', { class: 'gap' }), box);
   const add = (l) => {
     if (paused) return;
-    box.append(h('div', { class: l.level }, `${new Date(l.ts).toLocaleTimeString()} ${l.level} ${l.tag}: ${l.message}`));
+    box.append(h('div', { class: l.level }, `${new Date(l.ts).toLocaleTimeString(locale())} ${l.level} ${l.tag}: ${l.message}`));
     while (box.childNodes.length > 3000) box.firstChild.remove();
     box.scrollTop = box.scrollHeight;
   };
@@ -323,275 +912,95 @@ async function techlog(main) {
   state.streams.push(es);
 }
 
-// ------------------------------------------------------------------ settings (built from the registry)
-
-async function settings(main) {
-  const data = await api('/api/v1/settings');
-  let all = false;
-  let section = 'content';
-  let query = '';
-  const sectionsEl = h('div', { class: 'sections' });
-  const listEl = h('div', { class: 'card' });
-  const toggle = h('input', { type: 'checkbox' });
-  const search = h('input', { placeholder: t('search') });
-  toggle.addEventListener('change', () => { all = toggle.checked; render(); });
-  search.addEventListener('input', () => { query = search.value.toLowerCase(); render(); });
-  main.append(h('div', { class: 'row' }, h('label', { class: 'row' }, toggle, t('all')), h('div', { class: 'grow' }, search)), h('p'),
-    h('div', { class: 'settings' }, sectionsEl, listEl));
-
-  function render() {
-    const defs = data.defs.filter((d) => all || d.basic);
-    const sections = [...new Map(defs.map((d) => [d.section, d.sectionTitle])).entries()];
-    if (!sections.find(([s]) => s === section) && sections.length) section = sections[0][0];
-    sectionsEl.replaceChildren(...sections.map(([s, title]) => h('a', { href: '#settings', class: s === section && !query ? 'active' : '', onclick: (e) => { e.preventDefault(); section = s; query = ''; search.value = ''; render(); } }, title)));
-    const shown = query ? defs.filter((d) => (d.title + ' ' + d.key + ' ' + (d.description || '')).toLowerCase().includes(query)) : defs.filter((d) => d.section === section);
-    listEl.replaceChildren(...shown.map(settingRow));
-  }
-
-  function settingRow(d) {
-    const changed = JSON.stringify(d.value) !== JSON.stringify(d.default);
-    const err = h('div', { class: 'err' });
-    const row = h('div', { class: 'setting' + (d.available ? '' : ' unavailable') },
-      h('div', {},
-        h('div', { class: 'title' + (changed ? ' changed' : '') }, d.title, d.ha === 'yes' ? h('span', { class: 'badge' }, 'HA') : null, d.fullOnly ? h('span', { class: 'badge' }, t('fullOnly')) : null),
-        d.description ? h('div', { class: 'desc' }, d.description) : null,
-        h('div', { class: 'desc mono' }, d.key)),
-      editor(d, async (value) => {
-        err.textContent = '';
-        try {
-          await api('/api/v1/settings', { method: 'PATCH', body: { [d.key]: value } });
-          d.value = value; toast(t('saved')); render();
-        } catch (e) { err.textContent = e.message; }
-      }),
-      err);
-    return row;
-  }
-
-  function editor(d, save) {
-    const disabled = !d.available || d.type === 'structured';
-    if (d.type === 'bool') {
-      const c = h('input', { type: 'checkbox', checked: d.value, disabled });
-      c.addEventListener('change', () => save(c.checked));
-      return c;
-    }
-    if (d.type === 'choice') {
-      const s = h('select', { disabled }, ...d.choices.map((c) => h('option', { value: c.value }, c.title)));
-      s.value = d.value;
-      s.addEventListener('change', () => save(s.value));
-      return s;
-    }
-    if (d.type === 'list') {
-      const ta = h('textarea', { disabled, rows: 3 });
-      ta.value = (d.value || []).join('\n');
-      ta.addEventListener('change', () => save(ta.value.split('\n').map((x) => x.trim()).filter(Boolean)));
-      return ta;
-    }
-    if (d.type === 'structured') return h('span', { class: 'muted small' }, Array.isArray(d.value) ? d.value.length + ' ×' : '');
-    const input = h('input', { disabled, type: d.type === 'int' ? 'number' : d.type === 'color' ? 'color' : 'text', min: d.zero ? 0 : d.min, max: d.max, value: d.value });
-    input.addEventListener('change', () => save(d.type === 'int' ? parseInt(input.value, 10) : input.value));
-    const wrap = h('div', { class: 'row' }, input, d.unit ? h('span', { class: 'muted small' }, d.unit) : null);
-    if (d.zero) wrap.append(h('span', { class: 'muted small' }, '0 = ' + d.zero));
-    return wrap;
-  }
-  render();
-}
-
-// ------------------------------------------------------------------ tiles
-
-async function tiles(main) {
-  let list = await api('/api/v1/tiles');
-  const apps = await api('/api/v1/apps');
-  const table = h('table');
-  const appSel = h('select', {}, ...apps.map((a) => h('option', { value: a.package }, `${a.label} (${a.package})`)));
-  const url = h('input', { placeholder: 'https://', type: 'url' });
-  const id = () => Math.random().toString(36).slice(2, 10);
-  main.append(h('p', { class: 'muted' }, t('tilesHint')), table, h('h2', {}, t('add')),
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('button', { onclick: () => { if (url.value) { list.push({ id: id(), type: 'site', title: url.value.replace(/^https?:\/\//, '').split('/')[0], url: url.value }); url.value = ''; render(); } } }, t('add') + ' — ' + t('site'))),
-    h('p'),
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, appSel), h('button', { onclick: () => { const a = apps.find((x) => x.package === appSel.value); if (a) { list.push({ id: id(), type: 'app', title: a.label, packageName: a.package }); render(); } } }, t('add') + ' — ' + t('app'))),
-    h('p'), h('button', { class: 'primary', onclick: save }, t('save')));
-
-  function render() {
-    table.replaceChildren(h('tr', {}, h('th', {}, t('name')), h('th', {}, t('address') + ' / ' + t('package')), h('th')),
-      ...list.map((tile, i) => {
-        const title = h('input', { value: tile.title || '' });
-        title.addEventListener('change', () => { tile.title = title.value; });
-        let target;
-        if (tile.type === 'site') {
-          target = h('input', { value: tile.url || '' });
-          target.addEventListener('change', () => { tile.url = target.value.trim(); });
-        } else target = h('span', { class: 'mono' }, tile.packageName);
-        return h('tr', {}, h('td', {}, title), h('td', {}, target), h('td', {},
-          h('button', { class: 'ghost', onclick: () => { if (i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; render(); } } }, t('up')),
-          h('button', { class: 'ghost', onclick: () => { if (i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; render(); } } }, t('down')),
-          h('button', { class: 'ghost danger', onclick: () => { list.splice(i, 1); render(); } }, t('delete'))));
-      }));
-  }
-  async function save() {
-    try { await api('/api/v1/tiles', { method: 'PUT', body: JSON.stringify(list), headers: { 'Content-Type': 'application/json' } }); toast(t('saved')); } catch (e) { toast(e.message); }
-  }
-  render();
-}
-
-// ------------------------------------------------------------------ media (spec 10.2)
-
-async function media(main) {
-  const table = h('table');
-  const input = h('input', { type: 'file', multiple: true, class: 'hidden', accept: '.jpg,.jpeg,.png,.webp,.mp4,.m4v,.zip' });
-  const drop = h('div', { class: 'dropzone', onclick: () => input.click() }, t('dropHere'));
-  main.append(drop, input, table);
-  const upload = async (files) => {
-    for (const f of files) {
-      const fd = new FormData();
-      fd.append('file', f, f.name);
-      try { await api('/api/v1/media', { method: 'POST', body: fd }); toast('✓ ' + f.name); } catch (e) { toast(e.message); }
-    }
-    load();
-  };
-  input.addEventListener('change', () => upload(input.files));
-  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files); });
-  async function load() {
-    const list = await api('/api/v1/media');
-    table.replaceChildren(...list.map((m) => h('tr', {}, h('td', {}, m.name), h('td', {}, (m.size / 1048576).toFixed(1) + ' MB'), h('td', {}, m.video ? 'video' : 'image'),
-      h('td', {}, h('button', { class: 'ghost danger', onclick: async () => { if (confirm(t('confirmDelete'))) { await api('/api/v1/media/' + encodeURIComponent(m.name), { method: 'DELETE' }); load(); } } }, t('delete'))))));
-  }
-  load();
-}
-
-// ------------------------------------------------------------------ commands
-
-async function commands(main) {
-  const url = h('input', { type: 'url', placeholder: 'https://' });
-  const msg = h('textarea', { rows: 3 });
-  const dismiss = h('input', { type: 'checkbox', checked: true });
-  const secs = h('input', { type: 'number', value: 0, min: 0 });
-  main.append(
-    quickActions(), h('p'),
-    h('div', { class: 'row' },
-      h('button', { onclick: () => command('startScreensaver') }, t('saverOn')),
-      h('button', { onclick: () => command('stopScreensaver') }, t('saverOff')),
-      h('button', { onclick: () => command('maintenanceOn') }, t('maintOn')),
-      h('button', { onclick: () => command('maintenanceOff') }, t('maintOff')),
-      h('button', { onclick: () => command('restartApp') }, t('restartApp')),
-      h('button', { class: 'danger', onclick: () => confirm(t('confirmReboot')) && command('rebootDevice', { reason: 'web panel' }) }, t('reboot'))),
-    h('h2', {}, t('openUrl')),
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('button', { onclick: () => command('loadUrl', { url: url.value }) }, t('open'))),
-    h('h2', {}, t('message')), msg,
-    h('div', { class: 'row' }, h('label', { class: 'row' }, dismiss, t('dismissible')), h('label', {}, h('span', {}, t('seconds')), secs)),
-    h('div', { class: 'row' },
-      h('button', { class: 'primary', onclick: () => command('showMessage', { text: msg.value, dismissible: dismiss.checked, seconds: parseInt(secs.value || '0', 10) }) }, t('show')),
-      h('button', { onclick: () => command('hideMessage') }, t('hide'))),
-  );
-}
-
-// ------------------------------------------------------------------ updates
-
-async function updates(main) {
-  const s = await api('/api/v1/status');
-  const rows = s.blocks.flatMap((b) => b.rows).filter((r) => ['version', 'lastCheck', 'available'].includes(r.id));
-  const file = h('input', { type: 'file', accept: '.apk' });
-  const now = h('input', { type: 'checkbox' });
-  main.append(h('table', {}, ...rows.map((r) => h('tr', {}, h('td', { class: 'k' }, r.title), h('td', {}, r.value)))), h('p'),
-    h('div', { class: 'row' },
-      h('button', { onclick: async () => { try { const r = await api('/api/v1/update/check', { method: 'POST' }); toast(JSON.stringify(r)); } catch (e) { toast(e.message); } } }, t('checkUpdate')),
-      h('button', { onclick: async () => { try { await api('/api/v1/update/install', { method: 'POST' }); toast('…'); } catch (e) { toast(e.message); } } }, t('install'))),
-    h('h2', {}, t('upload') + ' APK'),
-    h('div', { class: 'row' }, file, h('label', { class: 'row' }, now, t('installNow')),
-      h('button', { class: 'primary', onclick: async () => {
-        if (!file.files[0]) return;
-        const fd = new FormData(); fd.append('file', file.files[0], file.files[0].name);
-        try { const r = await api('/api/v1/update/upload' + (now.checked ? '?install=now' : ''), { method: 'POST', body: fd }); toast('✓ ' + r.version); } catch (e) { toast(e.message); }
-      } }, t('upload'))));
-}
-
-// ------------------------------------------------------------------ configuration (spec 18.4)
-
-async function config(main) {
-  const ta = h('textarea', { rows: 12, placeholder: '{ "schemaVersion": 1, "values": { … } }' });
-  const file = h('input', { type: 'file', accept: '.json' });
-  const diff = h('div');
-  file.addEventListener('change', async () => { if (file.files[0]) ta.value = await file.files[0].text(); });
-  main.append(
-    h('div', { class: 'row' },
-      h('button', { onclick: () => { location.href = '/api/v1/config/export'; } }, t('export')),
-      h('button', { onclick: () => { location.href = '/api/v1/diagnostics'; } }, t('diagnostics'))),
-    h('h2', {}, t('import')), h('p', { class: 'muted' }, t('importNote')), file, h('p'), ta, h('p'),
-    h('div', { class: 'row' },
-      h('button', { onclick: async () => {
-        try {
-          const r = await api('/api/v1/config/import', { method: 'POST', body: ta.value, headers: { 'Content-Type': 'application/json' } });
-          diff.replaceChildren(r.diff.length ? h('table', {}, ...r.diff.map((d) => h('tr', {}, h('td', { class: 'mono' }, d.key), h('td', { class: 'mono' }, JSON.stringify(d.old)), h('td', { class: 'mono' }, JSON.stringify(d.new))))) : h('p', {}, t('diffEmpty')));
-        } catch (e) { toast(e.message); }
-      } }, t('preview')),
-      h('button', { class: 'primary', onclick: async () => {
-        try { const r = await api('/api/v1/config/import?apply=1', { method: 'POST', body: ta.value, headers: { 'Content-Type': 'application/json' } }); toast(t('saved') + ': ' + r.applied.length); } catch (e) { toast(e.message); }
-      } }, t('apply'))),
-    h('p'), diff);
-}
-
-// ------------------------------------------------------------------ access: tokens, PIN, passwords
-
-async function access(main) {
-  const table = h('table');
-  const name = h('input', { placeholder: t('name') });
-  const level = h('select', {}, h('option', { value: 'read' }, 'read'), h('option', { value: 'control' }, 'control'), h('option', { value: 'admin' }, 'admin'));
-  const shown = h('div');
-  const pin = h('input', { type: 'password', inputmode: 'numeric', placeholder: t('newPin') });
-  const oldPw = h('input', { type: 'password', placeholder: t('oldPassword') });
-  const newPw = h('input', { type: 'password', placeholder: t('newPassword') });
-  const mqttPw = h('input', { type: 'password', placeholder: t('mqttPassword') });
-  const certFile = h('input', { type: 'file', accept: '.p12,.pfx' });
-  const certPw = h('input', { type: 'password', placeholder: t('password') });
-  const secret = h('div');
-  main.append(
-    h('h2', {}, t('tokens')), table, h('p'),
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, name), level, h('button', { class: 'primary', onclick: async () => {
-      try {
-        const r = await api('/api/v1/tokens', { method: 'POST', body: { name: name.value || 'token', level: level.value } });
-        shown.replaceChildren(h('p', {}, t('tokenOnce')), h('div', { class: 'secret' }, r.token));
-        name.value = ''; load();
-      } catch (e) { toast(e.message); }
-    } }, t('newToken'))), shown,
-    h('h2', {}, t('changePin')), h('div', { class: 'row' }, h('div', { class: 'grow' }, pin), h('button', { onclick: async () => { try { await api('/api/v1/pin', { method: 'POST', body: { pin: pin.value } }); pin.value = ''; toast(t('saved')); } catch (e) { toast(e.message); } } }, t('save'))),
-    h('h2', {}, t('changePassword')), h('div', { class: 'grid2' }, oldPw, newPw), h('p'),
-    h('button', { onclick: async () => { try { await api('/api/v1/password', { method: 'POST', body: { old: oldPw.value, new: newPw.value } }); toast(t('saved')); showLogin(); } catch (e) { toast(e.message); } } }, t('save')),
-    h('h2', {}, t('mqttPassword')), h('div', { class: 'row' }, h('div', { class: 'grow' }, mqttPw), h('button', { onclick: async () => { try { await api('/api/v1/mqtt/password', { method: 'POST', body: { password: mqttPw.value } }); mqttPw.value = ''; toast(t('saved')); } catch (e) { toast(e.message); } } }, t('save'))),
-    h('h2', {}, t('webhookSecret')), h('button', { onclick: async () => { const r = await api('/api/v1/webhook/secret', { method: 'POST' }); secret.replaceChildren(h('div', { class: 'secret' }, r.secret)); } }, t('regenerate')), secret,
-    h('h2', {}, t('cert')), h('div', { class: 'row' }, certFile, certPw, h('button', { onclick: async () => {
-      if (!certFile.files[0]) return;
-      const fd = new FormData(); fd.append('file', certFile.files[0], certFile.files[0].name); fd.append('password', certPw.value);
-      try { await api('/api/v1/tls', { method: 'POST', body: fd }); toast(t('saved')); } catch (e) { toast(e.message); }
-    } }, t('upload'))),
-  );
-  async function load() {
-    const list = await api('/api/v1/tokens');
-    table.replaceChildren(h('tr', {}, h('th', {}, t('name')), h('th', {}, t('level')), h('th', {}, t('created')), h('th', {}, t('lastUsed')), h('th')),
-      ...list.map((tk) => h('tr', {}, h('td', {}, tk.name), h('td', {}, tk.level), h('td', {}, new Date(tk.created).toLocaleString()),
-        h('td', {}, tk.lastUsed ? new Date(tk.lastUsed).toLocaleString() : '—'),
-        h('td', {}, h('button', { class: 'ghost danger', onclick: async () => { if (confirm(t('confirmDelete'))) { await api('/api/v1/tokens/' + tk.id, { method: 'DELETE' }); load(); } } }, t('delete'))))));
-  }
-  load();
-}
-
-// ------------------------------------------------------------------ statistics (spec 15.5)
+// ------------------------------------------------------------------ statistics
 
 async function stats(main) {
   const data = await api('/api/v1/stats?days=30');
-  const days = Object.keys(data);
-  main.append(h('div', { class: 'row' }, h('span', { class: 'muted' }, `30 ${t('days')}`), h('button', { onclick: () => { location.href = '/api/v1/stats/export?days=90'; } }, t('export') + ' CSV')));
-  for (const key of ['sessions', 'touches', 'pageLoads', 'pageErrors', 'reloads', 'motion']) {
-    const values = days.map((d) => data[d][key] || 0);
+  // Every one of the last 30 days, also those with nothing recorded (keys are yyyy-MM-dd, tablet time).
+  const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.now() - (29 - i) * 86400000));
+  const short = (d) => d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+  main.append(pageHead(S.stats, 'chart', null, h('button', { class: 'tonal', onclick: () => { location.href = '/api/v1/stats/export?days=90'; } }, icon('download'), 'CSV за 90 дней')),
+    h('p', { class: 'muted' }, 'Последние 30 дней. Наведите на столбик, чтобы увидеть число за день.'));
+  const titles = { sessions: ['Посетители (сеансы)', 'touch'], touches: ['Касания', 'touch'], pageLoads: ['Загрузки страниц', 'globe'], pageErrors: ['Ошибки страниц', 'error'], reloads: ['Перезагрузки страниц', 'refresh'], motion: ['Срабатывания движения', 'eye'] };
+  const summary = h('div', { class: 'glance' });
+  const charts = h('div', { class: 'stack' });
+  main.append(summary, groupLabel('По дням'), charts);
+  for (const [k, [title, ic]] of Object.entries(titles)) {
+    const values = days.map((d) => (data[key(d)] || {})[k] || 0);
     const max = Math.max(1, ...values);
     const total = values.reduce((a, b) => a + b, 0);
-    const bars = h('div', { class: 'bars' }, ...values.map((v, i) => {
-      const b = h('div', { title: `${days[i]}: ${v}` });
-      b.style.height = Math.round((v / max) * 100) + '%';
+    summary.append(h('div', { class: 'tile' + (k === 'pageErrors' && total ? ' warn' : '') }, h('div', { class: 'k' }, icon(ic), title), h('div', { class: 'v' }, total)));
+    const bars = h('div', { class: 'bars' }, values.map((v, i) => {
+      const b = h('div', { title: `${short(days[i])}: ${v}`, class: v ? '' : 'zero' });
+      b.style.height = (v ? Math.max(4, Math.round((v / max) * 100)) : 0) + '%';
       return b;
     }));
-    main.append(h('h2', {}, `${t(key)} · ${total}`), bars);
+    charts.append(card(h('div', { class: 'chart-head' }, h('b', {}, title), h('span', { class: 'muted small' }, L(`всего ${total} · максимум ${Math.max(...values)} в день`, `total ${total} · at most ${Math.max(...values)} a day`))), bars,
+      h('div', { class: 'chart-axis muted small' }, h('span', {}, short(days[0])), h('span', {}, S.today))));
   }
+}
+
+// ------------------------------------------------------------------ access: password, tokens, certificate
+
+async function access(main) {
+  main.append(pageHead(S.access, 'key', null));
+  const tokensCard = h('div', { class: 'card' });
+  const shown = h('div');
+  main.append(groupLabel('Пароль этой панели'), card(navRow('password', 'Сменить пароль', 'Не короче 10 символов. После смены нужно войти заново', () => passwordDialog())),
+    groupLabel('Токены API'), h('p', { class: 'muted small' }, 'Для скриптов и интеграций: read — только чтение, control — команды, admin — всё, включая настройки.'),
+    tokensCard, shown,
+    groupLabel('Вебхук оповещений'), card(navRow('key', 'Создать новый ключ подписи', 'Старый ключ перестанет работать', async () => {
+      const r = await api('/api/v1/webhook/secret', { method: 'POST' });
+      dialog('Ключ подписи вебхука', (d, close) => d.append(h('p', { class: 'muted' }, 'Скопируйте сейчас: он показывается один раз.'), h('div', { class: 'secret' }, r.secret), h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => close() }, S.done))));
+    })),
+    groupLabel('Сертификат панели'), card(navRow('security', 'Загрузить свой сертификат', 'Файл PKCS#12 (.p12) вместо самоподписанного', () => certDialog())));
+  async function load() {
+    const list = await api('/api/v1/tokens');
+    fill(tokensCard, ...list.map((t) => h('div', { class: 'tile-card' }, badge('key', null, true),
+      h('div', { class: 'grow' }, h('div', {}, t.name), h('div', { class: 'muted small' }, `${t.level} · ${L('создан', 'created')} ${new Date(t.created).toLocaleDateString(locale())}` + (t.lastUsed ? ` · ${L('использован', 'last used')} ${new Date(t.lastUsed).toLocaleString(locale())}` : ''))),
+      h('button', { class: 'icon-btn ghost danger', title: S.del, onclick: async () => { if (await confirmDialog('Удалить токен?', t.name, S.del, true)) { await api('/api/v1/tokens/' + t.id, { method: 'DELETE' }); load(); } } }, icon('delete')))),
+    h('div', { class: 'nav-row', onclick: () => tokenDialog() }, badge('add'), h('div', { class: 'grow title' }, 'Новый токен')));
+  }
+  function tokenDialog() {
+    dialog('Новый токен', (d, close) => {
+      const name = h('input', { type: 'text', placeholder: 'Например: home-assistant' });
+      let level = 'control';
+      const seg = h('div');
+      const draw = () => fill(seg, segmented([['read', 'read'], ['control', 'control'], ['admin', 'admin']], level, (v) => { level = v; draw(); }));
+      draw();
+      d.append(h('label', { class: 'field' }, h('span', {}, 'Название'), name), h('div', {}, h('div', { class: 'muted small' }, 'Уровень'), seg),
+        h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel), h('button', { class: 'primary', onclick: async () => {
+          try {
+            const r = await api('/api/v1/tokens', { method: 'POST', body: { name: name.value || 'token', level } });
+            close(); load();
+            dialog('Токен создан', (d2, c2) => d2.append(h('p', { class: 'muted' }, 'Скопируйте токен сейчас: он показывается один раз.'), h('div', { class: 'secret' }, r.token), h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => c2() }, S.done))));
+          } catch (e) { toast(e.message); }
+        } }, 'Создать')));
+    });
+  }
+  function passwordDialog() {
+    dialog('Пароль панели', (d, close) => {
+      const old = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Текущий пароль' });
+      const nw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Новый пароль, не короче 10 символов' });
+      const err = h('div', { class: 'error' });
+      d.append(old, h('div', { class: 'gap' }), nw, err, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel), h('button', { class: 'primary', onclick: async () => {
+        try { await api('/api/v1/password', { method: 'POST', body: { old: old.value, new: nw.value } }); close(); toast('Пароль изменён'); showLogin(); } catch (e) { err.textContent = e.message; }
+      } }, S.save)));
+    });
+  }
+  function certDialog() {
+    dialog('Свой сертификат', (d, close) => {
+      const file = h('input', { type: 'file', accept: '.p12,.pfx' });
+      const pw = h('input', { type: 'password', placeholder: 'Пароль файла' });
+      d.append(file, h('div', { class: 'gap' }), pw, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, S.cancel), h('button', { class: 'primary', onclick: async () => {
+        if (!file.files[0]) return;
+        const fd = new FormData(); fd.append('file', file.files[0], file.files[0].name); fd.append('password', pw.value);
+        try { await api('/api/v1/tls', { method: 'POST', body: fd }); toast('Сертификат установлен, панель перезапускается'); close(); } catch (e) { toast(e.message); }
+      } }, 'Загрузить')));
+    });
+  }
+  load();
 }
 
 bindStatic();

@@ -6,18 +6,21 @@
   <meta name="color-scheme" content="light dark">
   <title>Kiosk</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/en.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <div id="login" class="login hidden">
     <form id="login-form" class="card login-card">
+      <div class="login-lang" id="login-lang"></div>
+      <div class="login-badge" id="login-icon"></div>
       <h1 id="login-title">Kiosk</h1>
       <p id="login-device" class="muted"></p>
-      <label><span data-t="password">Пароль</span>
+      <label><span id="login-label">Пароль веб-панели</span>
         <input id="login-password" type="password" autocomplete="current-password" required>
       </label>
       <p id="login-error" class="error"></p>
-      <button type="submit" class="primary" data-t="signIn">Войти</button>
+      <button type="submit" class="primary wide" id="login-button">Войти</button>
     </form>
   </div>
 
@@ -28,15 +31,11 @@
         <div id="device-mode" class="muted small"></div>
       </div>
       <ul id="nav"></ul>
-      <div class="sidebar-foot">
-        <button id="lang-toggle" class="ghost small">EN</button>
-        <button id="theme-toggle" class="ghost small">◐</button>
-        <button id="logout" class="ghost small" data-t="signOut">Выйти</button>
-      </div>
+      <div class="sidebar-foot" id="sidebar-foot"></div>
     </nav>
     <main id="main"></main>
   </div>
   <div id="toast" class="toast hidden"></div>
-  <dialog id="dialog"><form method="dialog" id="dialog-form"></form></dialog>
+  <dialog id="dialog"></dialog>
 </body>
 </html>

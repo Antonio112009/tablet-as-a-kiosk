@@ -480,6 +480,41 @@
     }
    }
   },
+  "/ui/meta": {
+   "get": {
+    "summary": "Texts and icons for the web panel: section titles and summaries, event titles, Material icon paths, in the tablet's language",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/apps/{package}/icon": {
+   "get": {
+    "summary": "Launcher icon of an installed app as PNG",
+    "description": "Token level: read",
+    "parameters": [
+     {
+      "name": "package",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "PNG image"
+     },
+     "404": {
+      "description": "No such app"
+     }
+    }
+   }
+  },
   "/apps": {
    "get": {
     "summary": "Installed launchable apps",

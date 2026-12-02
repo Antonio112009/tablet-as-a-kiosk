@@ -182,6 +182,9 @@ private val EVENT_TITLES: Map<String, Text> = mapOf(
     "log_shared" to Text("Журнал отправлен администратором", "Log shared by the administrator"),
 )
 
+/** Event titles in the tablet's language, for the web panel. */
+fun eventTitleMap(): Map<String, String> = EVENT_TITLES.mapValues { it.value.get() }
+
 fun Event.title(): String = when {
     code == "setting_changed" -> EVENT_TITLES.getValue(code).get()
     code == "page_error" -> EVENT_TITLES.getValue(code).get() + (message.substringAfter(": ", "").takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
