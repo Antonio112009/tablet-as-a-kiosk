@@ -223,7 +223,16 @@ private fun sectionSummaryRaw(s: Section, c: Config): String {
         Section.CONTENT -> when (c.tiles.size) {
             0 -> tr("Ничего не выбрано", "Nothing chosen")
             1 -> c.tiles[0].let { t -> if (t.isSite) t.url.removePrefix("https://").removePrefix("http://").trimEnd('/') else t.title.ifBlank { t.packageName } }
-            else -> tr("${c.tiles.size} плитки на домашнем экране", "${c.tiles.size} tiles on the home screen")
+            else -> {
+                // Russian plural: 2–4 плитки, 5–20 плиток, 21 плитка, 22 плитки…
+                val n = c.tiles.size
+                val word = when {
+                    n % 10 == 1 && n % 100 != 11 -> "плитка"
+                    n % 10 in 2..4 && n % 100 !in 12..14 -> "плитки"
+                    else -> "плиток"
+                }
+                tr("$n $word на домашнем экране", "$n tiles on the home screen")
+            }
         }
         Section.EXIT -> buildList {
             if (c.bool("exit.taps.enabled")) add(tr("${c.int("exit.taps.count")} касаний", "${c.int("exit.taps.count")} taps"))
