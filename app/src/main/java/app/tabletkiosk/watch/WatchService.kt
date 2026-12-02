@@ -18,7 +18,9 @@ class WatchService : AccessibilityService() {
         super.onServiceConnected()
         Graph.init(applicationContext)
         instance = this
-        Graph.log.log(Level.INFO, "kiosk", "watch_connected", "Watch service connected")
+        // Brief interruptions (another accessibility client, an update) are not worth a log entry.
+        if (disconnectLogged) Graph.log.log(Level.INFO, "kiosk", "watch_connected", "Watch service connected again")
+        disconnectLogged = false
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -62,7 +64,12 @@ class WatchService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
-        Graph.log.log(Level.WARNING, "security", "watch_disconnected", "Watch service stopped")
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (instance == null) {
+                disconnectLogged = true
+                Graph.log.log(Level.WARNING, "security", "watch_disconnected", "Watch service stopped for more than 10 s")
+            }
+        }, 10_000)
         super.onDestroy()
     }
 
@@ -70,6 +77,9 @@ class WatchService : AccessibilityService() {
         @Volatile
         var instance: WatchService? = null
             private set
+
+        @Volatile
+        private var disconnectLogged = false
 
         /** Transient system surfaces that tile apps legitimately open. */
         private val ALWAYS_ALLOWED = setOf(

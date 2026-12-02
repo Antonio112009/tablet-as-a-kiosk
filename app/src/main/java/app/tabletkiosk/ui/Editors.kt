@@ -8,6 +8,18 @@ import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -301,102 +313,210 @@ object MqttTest {
 
 @Composable
 fun SubHeader(title: String, onClose: () -> Unit, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад", "Back")) }
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-        actions()
-    }
+    Box(Modifier.padding(horizontal = 12.dp)) { PageHeader(title, null, onClose, actions) }
 }
 
 // ---------------------------------------------------------------- tiles (spec 8.1)
 
+private data class TileDraft(val tile: Tile, val isNew: Boolean)
+
+/**
+ * What the kiosk shows: sites and apps as tiles. Two big "add" buttons, cards with an icon and a
+ * plain description, and a save bar that appears only when something changed.
+ */
 @Composable
 fun TilesEditor(onClose: () -> Unit) {
-    val cfg by Graph.config.config.collectAsStateWithLifecycle()
-    val tiles = remember { mutableStateListOf<Tile>().apply { addAll(Graph.config.current.tiles) } }
-    var adding by remember { mutableStateOf<String?>(null) } // "site" or "app"
-    var error by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
+    val original = remember { Graph.config.current.tiles }
+    val tiles = remember { mutableStateListOf<Tile>().apply { addAll(original) } }
+    var editing by remember { mutableStateOf<TileDraft?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val changed = tiles.toList() != original
 
     fun save() {
         val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(tiles.toList())), Source.DEVICE)
-        if (r.ok) { Graph.controller.settingsApplied(); onClose() } else error = r.errors.values.first()
+        if (r.ok) {
+            Graph.controller.settingsApplied(); Graph.controller.toast(tr("Сохранено", "Saved")); onClose()
+        } else error = r.errors.values.first()
     }
 
     Column(Modifier.fillMaxSize()) {
-        SubHeader(tr("Плитки", "Tiles"), onClose) {
-            TextButton(onClick = { adding = "site" }) { Text(tr("+ Сайт", "+ Site")) }
-            TextButton(onClick = { adding = "app" }) { Text(tr("+ Приложение", "+ App")) }
-            FilledTonalButton(onClick = { save() }) { Text(tr("Сохранить", "Save")) }
-        }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 32.dp)) }
-        Text(
-            tr("Если плитка одна, она открывается сразу. Порядок: стрелками.", "A single tile opens directly. Order: use the arrows."),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 32.dp),
-        )
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-            itemsIndexed(tiles, key = { _, t -> t.id }) { i, t ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (t.isSite) Icons.Default.Language else Icons.Default.Apps, null)
-                    Spacer(Modifier.width(12.dp))
-                    var title by remember(t.id) { mutableStateOf(t.title) }
-                    OutlinedTextField(title, { title = it; tiles[i] = t.copy(title = it) }, singleLine = true, label = { Text(tr("Название", "Title")) }, modifier = Modifier.weight(0.35f))
-                    Spacer(Modifier.width(8.dp))
-                    if (t.isSite) {
-                        var url by remember(t.id) { mutableStateOf(t.url) }
-                        OutlinedTextField(url, { url = it.trim(); tiles[i] = t.copy(url = it.trim()) }, singleLine = true, label = { Text(tr("Адрес", "Address")) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.weight(0.65f))
-                    } else {
-                        Text(InstalledApps.label(ctx, t.packageName) + "\n" + t.packageName, Modifier.weight(0.65f), fontSize = 14.sp)
+        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { PageHeader(tr("Что показывает киоск", "What the kiosk shows"), Icons.Default.Apps, onClose) }
+            item {
+                Text(
+                    tr("Одна плитка открывается сразу на весь экран. Если плиток несколько, посетитель видит домашний экран и выбирает сам.",
+                        "A single tile opens full screen right away. With several tiles the visitor sees a home screen and chooses."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AddButton(Icons.Default.Language, tr("Добавить сайт", "Add a website"), tr("Адрес в интернете", "A web address"), Modifier.weight(1f)) {
+                        editing = TileDraft(Tile(randomId(), "site", url = "https://"), isNew = true)
                     }
-                    IconButton(onClick = { if (i > 0) { val x = tiles.removeAt(i); tiles.add(i - 1, x) } }) { Icon(Icons.Default.KeyboardArrowUp, null) }
-                    IconButton(onClick = { if (i < tiles.lastIndex) { val x = tiles.removeAt(i); tiles.add(i + 1, x) } }) { Icon(Icons.Default.KeyboardArrowDown, null) }
-                    IconButton(onClick = { tiles.removeAt(i) }) { Icon(Icons.Default.Delete, tr("Удалить", "Delete")) }
+                    AddButton(Icons.Default.Apps, tr("Добавить приложение", "Add an app"), tr("Установленное на планшете", "Installed on this tablet"), Modifier.weight(1f)) {
+                        picking = true
+                    }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            if (tiles.isEmpty()) {
+                item {
+                    Text(tr("Пока ничего не выбрано", "Nothing chosen yet"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
+                }
+            }
+            itemsIndexed(tiles, key = { _, t -> t.id }) { i, t ->
+                TileCard(
+                    t, first = i == 0, last = i == tiles.lastIndex, single = tiles.size == 1,
+                    onUp = { val x = tiles.removeAt(i); tiles.add(i - 1, x) },
+                    onDown = { val x = tiles.removeAt(i); tiles.add(i + 1, x) },
+                    onEdit = { editing = TileDraft(t, isNew = false) },
+                    onDelete = { tiles.removeAt(i) },
+                )
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+        if (changed || error != null) {
+            Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(error ?: tr("Есть несохранённые изменения", "Unsaved changes"), Modifier.weight(1f),
+                        color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    OutlinedButton(onClick = { tiles.clear(); tiles.addAll(original); error = null }) { Text(tr("Отменить", "Discard")) }
+                    Spacer(Modifier.width(12.dp))
+                    FilledTonalButton(onClick = { save() }, enabled = tiles.isNotEmpty()) { Text(tr("Сохранить", "Save")) }
+                }
             }
         }
     }
-    when (adding) {
-        "site" -> {
-            var url by remember { mutableStateOf("https://") }
-            AlertDialog(
-                onDismissRequest = { adding = null },
-                title = { Text(tr("Новый сайт", "New site")) },
-                text = { OutlinedTextField(url, { url = it.trim() }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        if (url.startsWith("https://") || url.startsWith("http://")) {
-                            tiles += Tile(randomId(), "site", title = url.removePrefix("https://").substringBefore('/'), url = url); adding = null
-                        }
-                    }) { Text(tr("Добавить", "Add")) }
-                },
-                dismissButton = { TextButton(onClick = { adding = null }) { Text(tr("Отмена", "Cancel")) } },
-            )
+
+    editing?.let { d ->
+        SiteDialog(d.tile, d.isNew, onDismiss = { editing = null }) { updated ->
+            val idx = tiles.indexOfFirst { it.id == updated.id }
+            if (idx >= 0) tiles[idx] = updated else tiles += updated
+            editing = null; error = null
         }
-        "app" -> AppPicker(onPick = { e -> tiles += Tile(randomId(), "app", title = e.label, packageName = e.packageName); adding = null }, onDismiss = { adding = null })
     }
-    @Suppress("UNUSED_EXPRESSION") cfg
+    if (picking) AppPicker(onPick = { e ->
+        tiles += Tile(randomId(), "app", title = e.label, packageName = e.packageName)
+        picking = false; error = null
+    }, onDismiss = { picking = false })
+    @Suppress("UNUSED_EXPRESSION") ctx
 }
 
+@Composable
+private fun AddButton(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+    Card(
+        modifier.clickable(onClick = onClick), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TileCard(t: Tile, first: Boolean, last: Boolean, single: Boolean, onUp: () -> Unit, onDown: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val ctx = LocalContext.current
+    val appIcon = remember(t.packageName) {
+        if (t.isApp) runCatching { ctx.packageManager.getApplicationIcon(t.packageName).toBitmap(96, 96).asImageBitmap() }.getOrNull() else null
+    }
+    val installed = remember(t.packageName) { t.isSite || runCatching { ctx.packageManager.getApplicationInfo(t.packageName, 0) }.isSuccess }
+    SectionCard {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (appIcon != null) Image(appIcon, null, Modifier.size(44.dp)) else IconBadge(if (t.isSite) Icons.Default.Language else Icons.Default.Apps, size = 44)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.title.ifBlank { if (t.isApp) InstalledApps.label(ctx, t.packageName) else t.url }, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    (if (t.isSite) tr("Сайт · ", "Website · ") + t.url else tr("Приложение · ", "App · ") + InstalledApps.label(ctx, t.packageName)) +
+                        (if (!installed) tr(" · не установлено", " · not installed") else "") +
+                        (if (single) tr(" · открывается сразу", " · opens directly") else ""),
+                    fontSize = 13.sp, color = if (installed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onUp, enabled = !first) { Icon(Icons.Default.KeyboardArrowUp, tr("Выше", "Up")) }
+            IconButton(onClick = onDown, enabled = !last) { Icon(Icons.Default.KeyboardArrowDown, tr("Ниже", "Down")) }
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, tr("Удалить", "Delete"), tint = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun SiteDialog(tile: Tile, isNew: Boolean, onDismiss: () -> Unit, onDone: (Tile) -> Unit) {
+    var url by remember { mutableStateOf(tile.url) }
+    var title by remember { mutableStateOf(tile.title) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(if (tile.isSite) Icons.Default.Language else Icons.Default.Apps, null) },
+        title = { Text(if (isNew) tr("Новый сайт", "New website") else tr("Плитка", "Tile")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tile.isSite) {
+                    OutlinedTextField(url, { url = it.trim(); error = null }, singleLine = true, label = { Text(tr("Адрес сайта", "Website address")) },
+                        placeholder = { Text("https://example.com") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth())
+                }
+                OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(tr("Название на плитке", "Name on the tile")) },
+                    supportingText = { Text(tr("Можно оставить пустым", "May be left empty")) }, modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                var u = url
+                if (tile.isSite) {
+                    if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+                    val host = app.tabletkiosk.browser.UrlRules.hostOf(u)
+                    if (host == null || !host.contains('.') && host != "localhost") { error = tr("Проверьте адрес: например https://example.com", "Check the address: e.g. https://example.com"); return@TextButton }
+                }
+                onDone(tile.copy(url = if (tile.isSite) u else tile.url, title = title.ifBlank { if (tile.isSite) app.tabletkiosk.browser.UrlRules.hostOf(u) ?: "" else tile.title }))
+            }) { Text(if (isNew) tr("Добавить", "Add") else tr("Готово", "Done")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel")) } },
+    )
+}
+
+/** App chooser with icons and search. */
 @Composable
 fun AppPicker(onPick: (AppEntry) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var system by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val apps = remember(system) { InstalledApps.entries(ctx, system) }
+    val shown = apps.filter { query.isBlank() || it.label.contains(query, true) || it.packageName.contains(query, true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Приложение", "App"), Modifier.weight(1f))
-                Text(tr("системные", "system"), fontSize = 14.sp); Switch(system, { system = it })
-            }
-        },
+        title = { Text(tr("Выберите приложение", "Choose an app")) },
         text = {
-            LazyColumn(Modifier.height(420.dp)) {
-                items(apps, key = { it.packageName }) { a ->
-                    Column(Modifier.fillMaxWidth().clickable { onPick(a) }.padding(vertical = 10.dp)) {
-                        Text(a.label); Text(a.packageName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column {
+                OutlinedTextField(query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
+                    placeholder = { Text(tr("Поиск", "Search")) }, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { system = !system }.padding(vertical = 4.dp)) {
+                    Switch(system, { system = it }); Spacer(Modifier.width(8.dp)); Text(tr("Показать системные", "Show system apps"), fontSize = 14.sp)
+                }
+                LazyColumn(Modifier.height(380.dp)) {
+                    items(shown, key = { it.packageName }) { a ->
+                        val icon = remember(a.packageName) { runCatching { ctx.packageManager.getApplicationIcon(a.packageName).toBitmap(72, 72).asImageBitmap() }.getOrNull() }
+                        Row(Modifier.fillMaxWidth().clickable { onPick(a) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (icon != null) Image(icon, null, Modifier.size(40.dp)) else IconBadge(Icons.Default.Apps)
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text(a.label, fontSize = 16.sp)
+                                Text(a.packageName, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }

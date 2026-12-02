@@ -244,6 +244,35 @@ class KioskActivity : ComponentActivity() {
 
     fun requestRuntimePermissions(perms: Array<String>) = requestPermissions.launch(perms)
 
+    /**
+     * Shares a file through the Android share sheet (Bluetooth, e-mail, messengers). Lock task would
+     * block the targets, so it is lifted while the authenticated administrator shares; onResume
+     * puts it back when the kiosk returns to the front.
+     */
+    fun shareFile(file: File, mime: String, title: String) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, file.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        Graph.log.log(Level.INFO, "kiosk", "log_shared", "Log export shared by the administrator")
+        Graph.lockdown.leaveLockTask(this)
+        runCatching { startActivity(Intent.createChooser(send, title)) }.onFailure {
+            Graph.lockdown.enterLockTask(this, cfg)
+            controller.toast(it.message ?: "error")
+        }
+    }
+
+    /** Saves a copy into Downloads/Kiosk, reachable over a USB cable as "Transferring files". */
+    fun saveToDownloads(file: File, mime: String): String = runCatching {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, file.name)
+            put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Kiosk")
+        }
+        val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no access")
+        contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+        app.tabletkiosk.core.tr("Сохранено: Загрузки/Kiosk/${file.name}", "Saved: Download/Kiosk/${file.name}")
+    }.getOrElse { app.tabletkiosk.core.tr("Не удалось сохранить: ", "Could not save: ") + it.message }
+
     // ------------------------------------------------------------------ screenshot (spec 13.2)
 
     private suspend fun capture(): ByteArray? {

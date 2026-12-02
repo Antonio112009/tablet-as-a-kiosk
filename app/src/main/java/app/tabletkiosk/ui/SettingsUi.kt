@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,16 +14,36 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ImportExport
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -40,8 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,94 +73,267 @@ import app.tabletkiosk.config.Section
 import app.tabletkiosk.config.SettingDef
 import app.tabletkiosk.config.Settings
 import app.tabletkiosk.config.Source
-import app.tabletkiosk.core.asBool
 import app.tabletkiosk.core.asInt
 import app.tabletkiosk.core.asStr
 import app.tabletkiosk.core.asStrList
 import app.tabletkiosk.core.tr
+import app.tabletkiosk.remote.MqttStatus
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Sections shown in the simple view (appendix A.17). */
-private val BASIC_SECTIONS = listOf(Section.CONTENT, Section.EXIT, Section.SCREEN, Section.SCREENSAVER, Section.NETWORK, Section.MQTT, Section.REMOTE, Section.DEVICE)
+/** Sections everyone needs (appendix A.17); the rest sit under "More sections". */
+private val BASIC_SECTIONS = listOf(
+    Section.CONTENT, Section.EXIT, Section.SCREEN, Section.SCREENSAVER, Section.NETWORK, Section.MQTT, Section.REMOTE, Section.DEVICE,
+)
 
-sealed interface SubScreen {
-    data object Tiles : SubScreen
-    data object Wifi : SubScreen
-    data object Media : SubScreen
-    data object Config : SubScreen
+/** Where the administrator is inside Settings: a drill-down instead of two columns. */
+sealed interface SettingsNav {
+    data object Home : SettingsNav
+    data class Page(val section: Section) : SettingsNav
+    data object Tiles : SettingsNav
+    data object Wifi : SettingsNav
+    data object Media : SettingsNav
+    data object Config : SettingsNav
+}
+
+private fun SettingsNav.parent(): SettingsNav = when (this) {
+    SettingsNav.Home -> SettingsNav.Home
+    is SettingsNav.Page -> SettingsNav.Home
+    SettingsNav.Tiles -> SettingsNav.Page(Section.CONTENT)
+    SettingsNav.Wifi -> SettingsNav.Page(Section.NETWORK)
+    SettingsNav.Media -> SettingsNav.Page(Section.SCREENSAVER)
+    SettingsNav.Config -> SettingsNav.Page(Section.DEVICE)
+}
+
+/** Remembered while the process lives, so closing and reopening the panel keeps the place. */
+object SettingsState {
+    var nav by mutableStateOf<SettingsNav>(SettingsNav.Home)
+    var showMore by mutableStateOf(false)
 }
 
 @Composable
 fun SettingsScreen(activity: KioskActivity) {
-    val cfg by Graph.config.config.collectAsStateWithLifecycle()
-    var all by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var section by remember { mutableStateOf(Section.CONTENT) }
-    var editing by remember { mutableStateOf<SettingDef?>(null) }
-    var sub by remember { mutableStateOf<SubScreen?>(null) }
-
-    DisposableEffect(sub) {
-        activity.adminBack = if (sub != null) ({ sub = null }) else null
+    val nav = SettingsState.nav
+    DisposableEffect(nav) {
+        activity.adminBack = if (nav != SettingsNav.Home) ({ SettingsState.nav = nav.parent() }) else null
         onDispose { activity.adminBack = null }
     }
-    when (sub) {
-        SubScreen.Tiles -> { TilesEditor(onClose = { sub = null }); return }
-        SubScreen.Wifi -> { WifiScreen(activity, onClose = { sub = null }); return }
-        SubScreen.Media -> { MediaScreen(onClose = { sub = null }); return }
-        SubScreen.Config -> { ConfigScreen(activity, onClose = { sub = null }); return }
-        null -> Unit
+    val back = { SettingsState.nav = nav.parent() }
+    when (nav) {
+        SettingsNav.Home -> SettingsHome()
+        is SettingsNav.Page -> if (nav.section == Section.EXIT) ExitSettingsScreen(onBack = back) else SectionPage(activity, nav.section, onBack = back)
+        SettingsNav.Tiles -> TilesEditor(onClose = back)
+        SettingsNav.Wifi -> WifiScreen(activity, onClose = back)
+        SettingsNav.Media -> MediaScreen(onClose = back)
+        SettingsNav.Config -> ConfigScreen(activity, onClose = back)
     }
+    PinChange.Dialog()
+    SecretDialog.Dialog()
+    Confirm.Dialog()
+    PinConfirm.Dialog()
+}
 
-    val full = Graph.lockdown.isDeviceOwner
-    val visibleSections = if (all) Section.entries else BASIC_SECTIONS
-    val defs: List<SettingDef> = if (query.isNotBlank()) {
-        Settings.all.filter { (all || it.basic) && (it.title.get().contains(query, true) || it.key.contains(query, true) || it.description?.get()?.contains(query, true) == true) }
-    } else {
-        Settings.section(section).filter { all || it.basic }
-    }
+// ---------------------------------------------------------------- home: list of sections
 
-    Row(Modifier.fillMaxSize()) {
-        // Sections column
-        Column(Modifier.width(260.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 16.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Все настройки", "All settings"), Modifier.weight(1f), fontSize = 15.sp)
-                Switch(all, { all = it; if (!all && section !in BASIC_SECTIONS) section = Section.CONTENT })
-            }
-            Spacer(Modifier.height(8.dp))
-            LazyColumn {
-                items(visibleSections) { s ->
-                    val selected = s == section && query.isBlank()
-                    Text(
-                        s.title.get(),
-                        Modifier.fillMaxWidth().clickable { section = s; query = "" }
-                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
-            }
+@Composable
+private fun SettingsHome() {
+    val cfg by Graph.config.config.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Spacer(Modifier.height(20.dp))
+            Text(tr("Настройки", "Settings"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                placeholder = { Text(tr("Найти настройку", "Find a setting")) },
+                shape = RoundedCornerShape(28.dp),
+            )
         }
-        // Parameters column
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 28.dp)) {
+        if (query.isNotBlank()) {
+            val found = Settings.all.filter {
+                it.title.get().contains(query, true) || it.description?.get()?.contains(query, true) == true || it.key.contains(query, true)
+            }
             item {
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(tr("Поиск по настройкам", "Search settings")) })
-                Spacer(Modifier.height(16.dp))
-                if (query.isBlank()) {
-                    Text(section.title.get(), style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(12.dp))
-                    SectionActions(activity, section, cfg) { sub = it }
+                SectionCard {
+                    if (found.isEmpty()) Text(tr("Ничего не найдено", "Nothing found"), Modifier.padding(20.dp))
+                    found.forEachIndexed { i, def ->
+                        NavRow(def.section.vector(), def.title.get(), def.section.title.get() + " · " + displayValue(def, cfg.raw(def.key))) {
+                            if (!def.basic) SettingsState.showMore = true
+                            SettingsState.nav = SettingsNav.Page(def.section)
+                        }
+                        if (i < found.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             }
-            items(defs, key = { it.key }) { def ->
-                SettingRow(def, cfg, full) { editing = def }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        } else {
+            item { GroupTitle(tr("Основное", "Essentials")) }
+            item { SectionList(BASIC_SECTIONS, cfg) }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().clickable { SettingsState.showMore = !SettingsState.showMore }.padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Дополнительные разделы", "More sections"), fontWeight = FontWeight.Medium)
+                        Text(
+                            tr("Браузер, блокировка, оповещения, обновления и другое", "Browser, lockdown, alerts, updates and more"),
+                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(SettingsState.showMore, { SettingsState.showMore = it })
+                }
             }
-            item { Spacer(Modifier.height(40.dp)) }
+            if (SettingsState.showMore) {
+                item { SectionList(Section.entries.filter { it !in BASIC_SECTIONS }, cfg) }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
         }
+    }
+}
+
+@Composable
+private fun GroupTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
+}
+
+@Composable
+private fun SectionList(sections: List<Section>, cfg: Config) {
+    SectionCard {
+        sections.forEachIndexed { i, s ->
+            NavRow(s.vector(), s.title.get(), sectionSummary(s, cfg)) { SettingsState.nav = SettingsNav.Page(s) }
+            if (i < sections.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
+        }
+    }
+}
+
+/** One line telling what is set now, so the administrator rarely has to open a section. */
+fun sectionSummary(s: Section, c: Config): String = sectionSummaryRaw(s, c).let {
+    // Addresses, network and device names keep their own spelling.
+    if (s == Section.CONTENT || s == Section.NETWORK || s == Section.DEVICE) it else it.replaceFirstChar { ch -> ch.uppercase() }
+}
+
+private fun sectionSummaryRaw(s: Section, c: Config): String {
+    val plugged = Graph.state.current.plugged
+    fun secs(v: Int) = if (v <= 0) tr("никогда", "never") else if (v % 60 == 0) tr("${v / 60} мин", "${v / 60} min") else tr("$v с", "$v s")
+    return when (s) {
+        Section.CONTENT -> when (c.tiles.size) {
+            0 -> tr("Ничего не выбрано", "Nothing chosen")
+            1 -> c.tiles[0].let { t -> if (t.isSite) t.url.removePrefix("https://").removePrefix("http://").trimEnd('/') else t.title.ifBlank { t.packageName } }
+            else -> tr("${c.tiles.size} плитки на домашнем экране", "${c.tiles.size} tiles on the home screen")
+        }
+        Section.EXIT -> buildList {
+            if (c.bool("exit.taps.enabled")) add(tr("${c.int("exit.taps.count")} касаний", "${c.int("exit.taps.count")} taps"))
+            if (c.bool("exit.hold.enabled")) add(tr("удержание ${c.int("exit.hold.seconds")} с", "${c.int("exit.hold.seconds")} s hold"))
+            if (c.bool("exit.swipes.enabled")) add(tr("смахивания", "swipes"))
+        }.joinToString(" · ") + " · PIN"
+        Section.SCREEN -> tr("Гаснет: ", "Sleeps: ") + secs(c.power("screen.offAfterSec", plugged)) + " · " + tr("яркость ", "brightness ") +
+            "${c.power("screen.brightness", plugged)}%"
+        Section.SCREENSAVER -> if (!c.bool("screensaver.enabled")) tr("Выключена", "Off")
+        else displayValue(Settings.byKey.getValue("screensaver.type"), c.raw("screensaver.type")) + tr(" через ", " after ") +
+            secs(c.power("screensaver.afterSec", plugged))
+        Section.NETWORK -> Graph.state.current.let { st -> if (st.online) st.wifiSsid.ifBlank { st.transport } + " · " + st.ip else tr("Нет сети", "Offline") }
+        Section.MQTT -> when (Graph.mqtt.info.value.status) {
+            MqttStatus.DISABLED -> tr("Не подключено", "Not connected")
+            MqttStatus.CONNECTED -> tr("Подключено", "Connected")
+            MqttStatus.CONNECTING -> tr("Подключается…", "Connecting…")
+            MqttStatus.SLEEPING -> tr("Отключено на время сна", "Paused while asleep")
+            MqttStatus.ERROR -> tr("Ошибка подключения", "Connection error")
+        }
+        Section.REMOTE -> if (!c.bool("remote.enabled")) tr("Выключен", "Off")
+        else if (c.bool("remote.panel.enabled")) tr("Веб-панель включена", "Web panel on") else tr("Включён", "On")
+        Section.DEVICE -> Graph.deviceName + " · " + (if (Graph.lockdown.isDeviceOwner) tr("полный режим", "full mode") else tr("облегчённый режим", "light mode"))
+        Section.BROWSER -> tr("Масштаб ", "Zoom ") + "${c.int("browser.zoomPercent")}%" + if (c.bool("browser.cameraEnabled")) tr(" · камера", " · camera") else ""
+        Section.SESSION -> if (c.bool("idle.enabled")) tr("Сброс через ", "Reset after ") + secs(c.int("idle.timeoutSec") + c.int("idle.countdownSec"))
+        else tr("Не сбрасывать", "Never reset")
+        Section.BRIDGE -> if (c.bool("bridge.enabled")) tr("Включён", "On") else tr("Выключен", "Off")
+        Section.LOCKDOWN -> if (Graph.lockdown.isDeviceOwner) tr("Системная блокировка", "System lockdown") else tr("Облегчённая блокировка", "Light lockdown")
+        Section.MOTION -> if (c.bool("motion.enabled")) tr("Будит при подходе (на зарядке)", "Wakes on approach (on charger)") else tr("Выключено", "Off")
+        Section.ALERTS -> if (c.str("alerts.webhook.url").isNotBlank()) tr("Вебхук и Home Assistant", "Webhook and Home Assistant") else tr("Через Home Assistant", "Via Home Assistant")
+        Section.UPDATES -> tr("Версия ", "Version ") + Graph.state.systemInfo().appVersion + if (c.bool("update.auto.enabled")) tr(" · автообновление", " · auto") else ""
+        Section.MAINTENANCE -> if (c.bool("maintenance.reboot.enabled")) tr("Перезагрузка раз в ${c.int("maintenance.reboot.everyDays")} дн.", "Reboot every ${c.int("maintenance.reboot.everyDays")} days")
+        else tr("Без перезагрузки", "No reboot")
+        Section.LOG -> tr("Хранить ${c.int("log.retentionDays")} дн.", "Keep ${c.int("log.retentionDays")} days")
+        Section.LOOK -> displayValue(Settings.byKey.getValue("ui.language"), c.raw("ui.language")) + " · " + displayValue(Settings.byKey.getValue("ui.theme"), c.raw("ui.theme"))
+    }
+}
+
+@Composable
+fun NavRow(icon: ImageVector, title: String, subtitle: String?, onClick: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun IconBadge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, size: Int = 40) {
+    Box(Modifier.size(size.dp).background(tint.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size((size * 0.55f).dp))
+    }
+}
+
+/** Header for every page inside Settings: back arrow, icon, title. */
+@Composable
+fun PageHeader(title: String, icon: ImageVector?, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад", "Back")) }
+        icon?.let { IconBadge(it); Spacer(Modifier.width(12.dp)) }
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        actions()
+    }
+}
+
+// ---------------------------------------------------------------- one section
+
+@Composable
+private fun SectionPage(activity: KioskActivity, section: Section, onBack: () -> Unit) {
+    val cfg by Graph.config.config.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<SettingDef?>(null) }
+    var expanded by remember(section) { mutableStateOf(SettingsState.showMore) }
+    val full = Graph.lockdown.isDeviceOwner
+    val defs = Settings.section(section).filter { it.type != SType.Structured }
+    val basic = defs.filter { it.basic }
+    val more = defs.filter { !it.basic }
+    val shown = if (expanded || basic.isEmpty()) defs else basic
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { PageHeader(section.title.get(), section.vector(), onBack) }
+        item { SectionActions(activity, section, cfg) }
+        if (shown.isNotEmpty()) {
+            item {
+                SectionCard {
+                    shown.forEachIndexed { i, def ->
+                        SettingRow(def, cfg, full) { editing = def }
+                        if (i < shown.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+            }
+        }
+        if (!expanded && basic.isNotEmpty() && more.isNotEmpty()) {
+            item {
+                TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.ExpandMore, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Ещё параметров: ${more.size}", "More settings: ${more.size}"))
+                }
+            }
+        }
+        item { Spacer(Modifier.height(32.dp)) }
     }
     editing?.let { def -> EditDialog(def, cfg) { editing = null } }
 }
@@ -147,12 +341,15 @@ fun SettingsScreen(activity: KioskActivity) {
 @Composable
 private fun SettingRow(def: SettingDef, cfg: Config, fullMode: Boolean, onEdit: () -> Unit) {
     val unavailable = (def.fullModeOnly && !fullMode) || (def.lightModeOnly && fullMode)
-    val changed = !cfg.isDefault(def.key)
+    val value = GestureDraft.value(def.key) ?: cfg.raw(def.key)
+    val changed = value != def.default
     val alpha = if (unavailable) 0.45f else 1f
+    val isBool = def.type == SType.Bool
+    val checked = (value as? JsonPrimitive)?.content == "true"
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .clickable(enabled = !unavailable && def.type != SType.Bool) { onEdit() }
-            .padding(vertical = 10.dp),
+            .clickable(enabled = !unavailable) { if (isBool) applyOrToast(def.key, JsonPrimitive(!checked)) else onEdit() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -171,13 +368,13 @@ private fun SettingRow(def: SettingDef, cfg: Config, fullMode: Boolean, onEdit: 
             sub?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)) }
         }
         Spacer(Modifier.width(16.dp))
-        when (def.type) {
-            SType.Bool -> Switch(
-                checked = cfg.bool(def.key),
-                enabled = !unavailable,
-                onCheckedChange = { v -> applyOrToast(def.key, JsonPrimitive(v)) },
+        if (isBool) {
+            Switch(checked = checked, enabled = !unavailable, onCheckedChange = { v -> applyOrToast(def.key, JsonPrimitive(v)) })
+        } else {
+            Text(
+                displayValue(def, value), color = MaterialTheme.colorScheme.primary.copy(alpha = alpha), fontSize = 15.sp,
+                modifier = Modifier.widthIn(max = 200.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            else -> Text(displayValue(def, cfg.raw(def.key)), color = MaterialTheme.colorScheme.primary.copy(alpha = alpha), fontSize = 15.sp)
         }
     }
 }
@@ -188,12 +385,13 @@ fun displayValue(def: SettingDef, v: JsonElement): String = when (val t = def.ty
         if (i == 0 && t.zeroMeans != null) t.zeroMeans.get() else "$i${t.unit?.get()?.let { " $it" } ?: ""}"
     }
     is SType.Choice -> t.values.firstOrNull { it.first == v.asStr() }?.second?.get() ?: v.asStr().orEmpty()
+    SType.Bool -> if ((v as? JsonPrimitive)?.content == "true") tr("да", "yes") else tr("нет", "no")
     SType.StrList -> v.asStrList()?.let { if (it.isEmpty()) "—" else if (it == listOf("*")) tr("все", "all") else it.joinToString(", ").take(40) } ?: "—"
     SType.Structured -> (v as? JsonArray)?.size?.let { tr("$it шт.", "$it items") } ?: ""
     else -> v.asStr().orEmpty().ifBlank { "—" }.take(40)
 }
 
-private fun applyOrToast(key: String, value: JsonElement): Boolean {
+fun applyOrToast(key: String, value: JsonElement): Boolean {
     if (key.startsWith("exit.")) {
         // Exit gesture changes must be tried on the test screen before they are saved (spec 12.1).
         GestureDraft.stage(key, value)
@@ -206,7 +404,7 @@ private fun applyOrToast(key: String, value: JsonElement): Boolean {
 }
 
 @Composable
-private fun EditDialog(def: SettingDef, cfg: Config, onDismiss: () -> Unit) {
+fun EditDialog(def: SettingDef, cfg: Config, onDismiss: () -> Unit) {
     val current = GestureDraft.value(def.key) ?: cfg.raw(def.key)
     var text by remember {
         mutableStateOf(
@@ -241,10 +439,12 @@ private fun EditDialog(def: SettingDef, cfg: Config, onDismiss: () -> Unit) {
                         }
                     }
                     is SType.IntR -> {
-                        OutlinedTextField(text, { text = it.filter { c -> c.isDigit() } }, singleLine = true,
+                        OutlinedTextField(
+                            text, { text = it.filter { c -> c.isDigit() } }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             suffix = { t.unit?.let { Text(it.get()) } },
-                            supportingText = { Text(tr("от ${t.min} до ${t.max}", "${t.min} to ${t.max}") + (t.zeroMeans?.let { tr("; 0 — ${it.get()}", "; 0 — ${it.get()}") } ?: "")) })
+                            supportingText = { Text(tr("от ${t.min} до ${t.max}", "${t.min} to ${t.max}") + (t.zeroMeans?.let { tr("; 0 — ${it.get()}", "; 0 — ${it.get()}") } ?: "")) },
+                        )
                         if (t.zeroMeans != null) TextButton(onClick = { text = "0" }) { Text(t.zeroMeans.get()) }
                     }
                     SType.StrList -> OutlinedTextField(text, { text = it }, minLines = 4, modifier = Modifier.fillMaxWidth(),
@@ -272,55 +472,65 @@ private fun EditDialog(def: SettingDef, cfg: Config, onDismiss: () -> Unit) {
 
 /** Section-specific screens and actions placed above the parameters. */
 @Composable
-private fun SectionActions(activity: KioskActivity, section: Section, cfg: Config, open: (SubScreen) -> Unit) {
+private fun SectionActions(activity: KioskActivity, section: Section, cfg: Config) {
     val update by Graph.updater.state.collectAsStateWithLifecycle()
-    val items = mutableListOf<Triple<String, String?, () -> Unit>>()
+    val mqtt by Graph.mqtt.info.collectAsStateWithLifecycle()
+    data class Action(val icon: ImageVector, val title: String, val subtitle: String?, val onClick: (() -> Unit)?)
+    val items = mutableListOf<Action>()
     when (section) {
-        Section.CONTENT -> items += Triple(tr("Плитки: сайты и приложения", "Tiles: sites and apps"), tr("Сейчас: ${cfg.tiles.size}", "Now: ${cfg.tiles.size}")) { open(SubScreen.Tiles) }
-        Section.EXIT -> {
-            items += Triple(tr("Проверить жест", "Test gesture"),
-                if (GestureDraft.hasChanges()) tr("Есть несохранённые изменения жеста: выполните его, чтобы сохранить", "Unsaved gesture changes: perform the gesture to save them") else null,
-            ) { Graph.controller.setGestureTest(true) }
-            items += Triple(tr("Сменить PIN", "Change PIN"), null) { PinChange.open = true }
-            if (GestureDraft.hasChanges()) items += Triple(tr("Отменить изменения жеста", "Discard gesture changes"), null) { GestureDraft.clear() }
-        }
-        Section.SCREENSAVER -> items += Triple(tr("Медиафайлы заставки", "Screensaver media"), tr("Загрузка файлов: через веб-панель", "Upload files from the web panel")) { open(SubScreen.Media) }
-        Section.NETWORK -> items += Triple("Wi-Fi", tr("Подключение к сети", "Connect to a network")) { open(SubScreen.Wifi) }
+        Section.CONTENT -> items += Action(
+            Icons.Default.Apps, tr("Что показывает киоск", "What the kiosk shows"),
+            sectionSummary(Section.CONTENT, cfg) + tr(". Нажмите, чтобы выбрать сайт или приложение", ". Tap to choose a site or an app"),
+        ) { SettingsState.nav = SettingsNav.Tiles }
+        Section.SCREENSAVER -> items += Action(
+            Icons.Default.Wallpaper, tr("Картинки и видео заставки", "Screensaver images and video"),
+            tr("Файлов: ${Graph.media.files().size}. Загрузка — в веб-панели", "Files: ${Graph.media.files().size}. Upload from the web panel"),
+        ) { SettingsState.nav = SettingsNav.Media }
+        Section.NETWORK -> items += Action(Icons.Default.Wifi, "Wi-Fi", sectionSummary(Section.NETWORK, cfg)) { SettingsState.nav = SettingsNav.Wifi }
         Section.REMOTE -> {
-            items += Triple(
-                tr("Пароль веб-панели", "Web panel password"),
-                if (Graph.secrets.isPanelPasswordSet) tr("задан", "set") else tr("не задан: панель не откроется", "not set: the panel will not open"),
+            items += Action(
+                Icons.Default.Key, tr("Пароль веб-панели", "Web panel password"),
+                if (Graph.secrets.isPanelPasswordSet) tr("Задан. Нажмите, чтобы сменить", "Set. Tap to change") else tr("Не задан: панель не откроется", "Not set: the panel will not open"),
             ) { SecretDialog.show(SecretDialog.Kind.PANEL_PASSWORD) }
             val s = Graph.state.current
-            items += Triple(tr("Адрес панели", "Panel address"), "https://${s.ip.ifBlank { "?" }}:${cfg.int("remote.panel.port")}") {}
+            items += Action(Icons.Default.Link, tr("Адрес панели", "Panel address"), "https://${s.ip.ifBlank { "?" }}:${cfg.int("remote.panel.port")}", null)
         }
         Section.MQTT -> {
-            items += Triple(tr("Пароль брокера", "Broker password"), if (Graph.secrets.mqttPassword != null) tr("задан", "set") else tr("не задан", "not set")) {
-                SecretDialog.show(SecretDialog.Kind.MQTT_PASSWORD)
-            }
-            items += Triple(tr("Проверить подключение", "Test connection"), MqttTest.result) { MqttTest.run(cfg) }
+            items += Action(
+                Icons.Default.Key, tr("Пароль брокера", "Broker password"),
+                if (Graph.secrets.mqttPassword != null) tr("Задан", "Set") else tr("Не задан", "Not set"),
+            ) { SecretDialog.show(SecretDialog.Kind.MQTT_PASSWORD) }
+            items += Action(Icons.Default.Sync, tr("Проверить подключение", "Test connection"), MqttTest.result ?: sectionSummary(Section.MQTT, cfg).also { mqtt.status }) { MqttTest.run(cfg) }
         }
         Section.UPDATES -> {
-            items += Triple(tr("Проверить обновление сейчас", "Check for an update now"), update.lastResult.ifBlank { null }) {
+            items += Action(Icons.Default.Sync, tr("Проверить обновление сейчас", "Check for an update now"), update.lastResult.ifBlank { null }) {
                 Graph.io.launch { Graph.updater.checkNow() }
             }
-            if (Graph.updater.hasDownloaded()) items += Triple(tr("Установить загруженное обновление", "Install the downloaded update"), null) { Graph.updater.installDownloaded() }
+            if (Graph.updater.hasDownloaded()) items += Action(Icons.Default.SystemUpdate, tr("Установить загруженное обновление", "Install the downloaded update"), null) { Graph.updater.installDownloaded() }
         }
         Section.DEVICE -> {
-            items += Triple(tr("Экспорт и импорт конфигурации", "Export and import configuration"), null) { open(SubScreen.Config) }
-            items += Triple(tr("Повторить мастер настройки", "Run the setup wizard again"), null) { Graph.controller.startWizard() }
-            items += Triple(tr("Перезапустить киоск", "Restart the kiosk"), null) { Graph.restartApp("admin") }
+            items += Action(Icons.Default.ImportExport, tr("Экспорт и импорт настроек", "Export and import settings"), tr("Перенести настройки на другой планшет", "Move settings to another tablet")) {
+                SettingsState.nav = SettingsNav.Config
+            }
+            items += Action(Icons.Default.AutoFixHigh, tr("Повторить мастер настройки", "Run the setup wizard again"), null) { Graph.controller.startWizard() }
+            items += Action(Icons.Default.RestartAlt, tr("Перезапустить киоск", "Restart the kiosk"), tr("Приложение закроется и откроется снова", "The app closes and opens again")) {
+                Graph.restartApp("admin")
+            }
             if (Graph.lockdown.isDeviceOwner) {
-                items += Triple(tr("Перезагрузить планшет", "Reboot the tablet"), null) { Confirm.ask(tr("Перезагрузить планшет?", "Reboot the tablet?")) { Graph.lockdown.reboot() } }
-                items += Triple(tr("Снять управление устройством", "Remove device management"),
-                    tr("Снимает все ограничения и статус владельца устройства", "Removes every restriction and the device owner status")) {
-                    PinConfirm.ask(tr("Все запреты будут сняты, планшет перестанет быть киоском. Вернуть полный режим можно только сбросом планшета.",
-                        "All restrictions will be removed and the tablet stops being a kiosk. Full mode can only be restored by a factory reset.")) {
-                        Graph.lockdown.removeDeviceOwner(activity)
-                    }
+                items += Action(Icons.Default.PowerSettingsNew, tr("Перезагрузить планшет", "Reboot the tablet"), null) {
+                    Confirm.ask(tr("Перезагрузить планшет?", "Reboot the tablet?")) { Graph.lockdown.reboot() }
+                }
+                items += Action(
+                    Icons.Default.LockOpen, tr("Снять управление устройством", "Remove device management"),
+                    tr("Отключить киоск совсем: снять все ограничения. Потом приложение можно удалить", "Turn the kiosk off for good: remove every restriction. The app can then be uninstalled"),
+                ) {
+                    PinConfirm.ask(
+                        tr("Все запреты будут сняты, планшет перестанет быть киоском. Вернуть полный режим можно только повторной настройкой с компьютера.",
+                            "All restrictions will be removed and the tablet stops being a kiosk. Full mode can only be restored by provisioning again from a computer."),
+                    ) { Graph.lockdown.removeDeviceOwner(activity) }
                 }
             }
-            items += Triple(tr("Сбросить настройки к исходным", "Reset settings to defaults"), tr("Плитки, имя и язык сохраняются", "Tiles, name and language are kept")) {
+            items += Action(Icons.Default.SettingsBackupRestore, tr("Сбросить настройки к исходным", "Reset settings to defaults"), tr("Плитки, имя и язык сохраняются", "Tiles, name and language are kept")) {
                 PinConfirm.ask(tr("Все настройки, кроме плиток, имени и языка, вернутся к исходным.", "All settings except tiles, name and language will return to defaults.")) {
                     Graph.config.resetToDefaults(Source.DEVICE)
                 }
@@ -330,18 +540,9 @@ private fun SectionActions(activity: KioskActivity, section: Section, cfg: Confi
     }
     if (items.isEmpty()) return
     SectionCard {
-        items.forEachIndexed { i, (title, subtitle, action) ->
-            ActionRow(title, subtitle, action)
-            if (i < items.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        items.forEachIndexed { idx, a ->
+            NavRow(a.icon, a.title, a.subtitle, a.onClick)
+            if (idx < items.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
         }
     }
-    Spacer(Modifier.height(16.dp))
-    PinChange.Dialog()
-    SecretDialog.Dialog()
-    Confirm.Dialog()
-    PinConfirm.Dialog()
 }
-
-
-@Suppress("unused")
-private val shape = RoundedCornerShape(12.dp)
