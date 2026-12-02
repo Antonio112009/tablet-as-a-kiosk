@@ -206,6 +206,23 @@ Paste the resulting JSON into `tools/qr.html`, open the page in a browser and sc
 
 </details>
 
+### After setup: USB debugging
+
+USB debugging was needed to install the kiosk. Whether to leave it on depends on where the tablet lives.
+
+| | Leave it on | Block it |
+|---|---|---|
+| **Good for** | A tablet at home or in a place only you can reach | A tablet that visitors can touch |
+| **Updates** | Over the cable with `tools/update.sh`, or from the web panel | From the web panel only |
+| **Forgotten PIN** | `tools/reset-pin.sh`, or a new PIN from the web panel | A new PIN from the web panel only |
+
+With debugging on, only a computer whose key you already accepted on the tablet can connect.
+
+To block it, open Settings → More sections → Lockdown → "More settings" and turn on "Block USB debugging" (full mode only). The search field at the top of Settings finds it faster: type "debugging".
+
+> [!WARNING]
+> Before blocking USB debugging, turn on the web panel and make sure you remember its password. With debugging blocked, the web panel off and the PIN forgotten, the only way back in is a factory reset from the recovery menu.
+
 ## Everyday use
 
 | To do this | Do that |
