@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_label">Kiosk</string>
+    <string name="watch_label">Kiosk watch</string>
+    <string name="watch_description">Keeps the kiosk on screen: notices when another app opens and brings the kiosk back, and counts activity inside tile apps for the idle timer. Reads no window content.</string>
+</resources>

@@ -1,0 +1,843 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Tablet as a Kiosk — tablet REST API",
+  "version": "1",
+  "description": "Served by the tablet itself over HTTPS (self-signed certificate; compare the fingerprint on the status screen). Authorization: `Authorization: Bearer <token>`; tokens have the levels read, control and admin. Errors: `{\"error\": {\"code\", \"message\"}}`. Rate limit: remote.api.rateLimitPerSec per token. A tablet asleep on battery is unreachable (spec 9.7)."
+ },
+ "servers": [
+  {
+   "url": "https://{tablet}:8443/api/v1",
+   "variables": {
+    "tablet": {
+     "default": "192.168.1.50"
+    }
+   }
+  }
+ ],
+ "components": {
+  "securitySchemes": {
+   "bearer": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ },
+ "paths": {
+  "/status": {
+   "get": {
+    "summary": "Full state: blocks of the status screen, problems and warnings counts, live state",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/info": {
+   "get": {
+    "summary": "Device and app information",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/events": {
+   "get": {
+    "summary": "Event log, newest first",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "description": "epoch ms",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "description": "epoch ms",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "level",
+      "in": "query",
+      "required": false,
+      "description": "info|warning|problem",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "category",
+      "in": "query",
+      "required": false,
+      "description": "e.g. browser, security",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "description": "text search",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "max rows",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "afterId",
+      "in": "query",
+      "required": false,
+      "description": "only newer ids",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ]
+   }
+  },
+  "/events/export": {
+   "get": {
+    "summary": "Download the log as JSON Lines or CSV",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": false,
+      "description": "jsonl|csv",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/events/stream": {
+   "get": {
+    "summary": "Server-Sent Events: event `event` per log entry, `ping` every 20 s",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "level",
+      "in": "query",
+      "required": false,
+      "description": "minimum level",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/techlog": {
+   "get": {
+    "summary": "Technical log of the app and page console (last 5000 lines)",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "description": "sequence number",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ]
+   }
+  },
+  "/techlog/stream": {
+   "get": {
+    "summary": "Server-Sent Events: event `line`",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/screenshot": {
+   "get": {
+    "summary": "PNG of the kiosk window (only the kiosk's own screens)",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "PNG",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "503": {
+      "description": "Screen off or another app in front"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/commands/{name}": {
+   "post": {
+    "summary": "Run a command from the catalogue (spec 13.1). Body: command parameters",
+    "description": "Token level: control (installUpdate, setSetting, exportConfig, changePin: admin)",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "loadUrl",
+        "loadStartUrl",
+        "reload",
+        "resetSession",
+        "openTile",
+        "home",
+        "screenOn",
+        "screenOff",
+        "setBrightness",
+        "setVolume",
+        "playSound",
+        "stopSound",
+        "speak",
+        "startScreensaver",
+        "stopScreensaver",
+        "showMessage",
+        "hideMessage",
+        "screenPower",
+        "screensaverPower",
+        "maintenancePower",
+        "lockKiosk",
+        "maintenanceOn",
+        "maintenanceOff",
+        "restartApp",
+        "rebootDevice",
+        "checkUpdate",
+        "installUpdate",
+        "setSetting",
+        "exportConfig",
+        "changePin"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "/settings": {
+   "get": {
+    "summary": "All settings with definitions (type, range, default, availability, HA flag); no secrets",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change settings; validated as a whole and applied atomically",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true
+       }
+      }
+     }
+    }
+   }
+  },
+  "/config/export": {
+   "get": {
+    "summary": "Configuration file (JSON, no secrets)",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/config/import": {
+   "post": {
+    "summary": "Upload a configuration: without apply=1 returns the diff; never enables remote access",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "apply",
+      "in": "query",
+      "required": false,
+      "description": "1 to apply",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/tiles": {
+   "get": {
+    "summary": "Tiles",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "put": {
+    "summary": "Replace tiles",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "type": {
+           "enum": [
+            "site",
+            "app"
+           ]
+          },
+          "title": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          },
+          "packageName": {
+           "type": "string"
+          },
+          "launchIntent": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/apps": {
+   "get": {
+    "summary": "Installed launchable apps",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "system",
+      "in": "query",
+      "required": false,
+      "description": "1 to include system apps",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/media": {
+   "get": {
+    "summary": "Screensaver media files",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Upload media (multipart; ZIP accepted)",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/media/{name}": {
+   "get": {
+    "summary": "Download a media file",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Delete a media file",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/update/upload": {
+   "post": {
+    "summary": "Upload an APK of this app (multipart); install=now installs immediately",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "install",
+      "in": "query",
+      "required": false,
+      "description": "now",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/update/install": {
+   "post": {
+    "summary": "Install the downloaded update",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/update/check": {
+   "post": {
+    "summary": "Check the update manifest now",
+    "description": "Token level: control",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/diagnostics": {
+   "get": {
+    "summary": "ZIP: state, settings without secrets, 7-day log, technical log, system info",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/tokens": {
+   "get": {
+    "summary": "API tokens (without the secrets)",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create a token; the plaintext is returned once",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "level": {
+          "enum": [
+           "read",
+           "control",
+           "admin"
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tokens/{id}": {
+   "delete": {
+    "summary": "Delete a token",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/pin": {
+   "post": {
+    "summary": "Change the administrator PIN",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "pin": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/mqtt/password": {
+   "post": {
+    "summary": "Set the MQTT broker password",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/webhook/secret": {
+   "post": {
+    "summary": "Generate a new webhook signing key (HMAC-SHA256, header X-Kiosk-Signature)",
+    "description": "Token level: admin",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/stats": {
+   "get": {
+    "summary": "Daily counters",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "number of days",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ]
+   }
+  },
+  "/stats/export": {
+   "get": {
+    "summary": "Daily counters as CSV",
+    "description": "Token level: read",
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "number of days",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ]
+   }
+  }
+ }
+}
