@@ -182,7 +182,7 @@ Tablet as a Kiosk закрепляет планшет на том, что вы �
 4. На компьютере запустите:
 
    ```bash
-   tools/provision.sh tablet-as-a-kiosk-1.0.0.apk
+   tools/provision.sh tablet-as-a-kiosk-1.0.1.apk
    ```
 
 5. Пройдите мастер на планшете: язык, PIN, что показывать, проверка жеста.

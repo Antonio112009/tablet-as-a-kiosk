@@ -182,7 +182,7 @@ Full mode is the one to use for a tablet that works unattended. Light mode is fo
 4. On the computer, run:
 
    ```bash
-   tools/provision.sh tablet-as-a-kiosk-1.0.0.apk
+   tools/provision.sh tablet-as-a-kiosk-1.0.1.apk
    ```
 
 5. Follow the setup wizard on the tablet: language, PIN, what to show, gesture test.
