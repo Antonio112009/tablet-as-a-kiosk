@@ -52,6 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tabletkiosk.Graph
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.Icons
 import app.tabletkiosk.config.Config
 import app.tabletkiosk.config.Source
 import app.tabletkiosk.config.Tile
@@ -66,7 +71,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val STEPS = 7
+private const val STEPS = 8
 
 /** First-run wizard (spec 5.4). Every step is a separate screen with Back and Next. */
 @Composable
@@ -78,7 +83,7 @@ fun WizardScreen(activity: KioskActivity) {
 
     fun next() {
         step = when {
-            step == 4 && imported -> 7
+            step == 4 && imported -> STEPS // an imported configuration carries its own answers
             else -> (step + 1).coerceAtMost(STEPS)
         }
     }
@@ -96,9 +101,10 @@ fun WizardScreen(activity: KioskActivity) {
                     2 -> ModeStep(activity)
                     3 -> PinStep(pinAlreadySet) { next() }
                     4 -> ContentStep(cfg) { imported = it; next() }
-                    5 -> CheckStep(cfg)
-                    6 -> GestureStep(cfg)
-                    7 -> FinishStep()
+                    5 -> AudienceStep(cfg)
+                    6 -> CheckStep(cfg)
+                    7 -> GestureStep(cfg)
+                    8 -> FinishStep()
                 }
             }
             Row(Modifier.widthIn(max = 760.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -106,7 +112,7 @@ fun WizardScreen(activity: KioskActivity) {
                 when (step) {
                     3 -> if (Graph.secrets.isPinSet) FilledTonalButton(onClick = { next() }, modifier = Modifier.height(52.dp)) { Text(tr("Далее", "Next")) }
                     4 -> FilledTonalButton(onClick = { next() }, enabled = cfg.tiles.isNotEmpty(), modifier = Modifier.height(52.dp)) { Text(tr("Далее", "Next")) }
-                    7 -> FilledTonalButton(onClick = {
+                    STEPS -> FilledTonalButton(onClick = {
                         Graph.log.log(Level.INFO, "kiosk", "wizard_done", "Setup wizard finished")
                         Graph.controller.finishWizard()
                     }, enabled = Graph.secrets.isPinSet && cfg.tiles.isNotEmpty(), modifier = Modifier.height(52.dp)) { Text(tr("Включить киоск", "Start the kiosk")) }
@@ -262,6 +268,55 @@ private fun ContentStep(cfg: Config, onImported: (Boolean) -> Unit) {
         message?.let { Spacer(Modifier.height(8.dp)); Text(it, color = MaterialTheme.colorScheme.primary) }
     }
     if (picking) AppPicker(onPick = { e -> apps += Tile(randomId(), "app", title = e.label, packageName = e.packageName); picking = false }, onDismiss = { picking = false })
+}
+
+/**
+ * Who uses the tablet decides whether the kiosk "starts over" after a pause. For visitors it must:
+ * the next person should not see what the previous one typed. On a personal dashboard (Home Assistant
+ * on a wall) the same reset signs the owner out every couple of minutes, so it is turned off.
+ */
+@Composable
+private fun AudienceStep(cfg: Config) {
+    val visitors = cfg.bool("idle.enabled")
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        StepTitle(tr("Кто пользуется планшетом", "Who uses the tablet"),
+            tr("От этого зависит, стирает ли киоск вход на сайтах после паузы. Изменить можно позже: Настройки → Сеанс.",
+                "This decides whether the kiosk erases sign-ins after a pause. You can change it later in Settings → Session."))
+        AudienceOption(
+            selected = visitors, icon = Icons.Default.Groups,
+            title = tr("Посетители", "Visitors"),
+            text = tr("После пары минут без касаний киоск начинает заново: стирает введённое и вход на сайтах, чтобы следующий человек не увидел чужое.",
+                "After a couple of minutes without a touch the kiosk starts over: it erases what was typed and any sign-ins, so the next person sees nothing of the previous one."),
+        ) { Graph.config.set("idle.enabled", true) }
+        Spacer(Modifier.height(12.dp))
+        AudienceOption(
+            selected = !visitors, icon = Icons.Default.Person,
+            title = tr("Только я: своя панель", "Only me: my own dashboard"),
+            text = tr("Например, Home Assistant на стене. Вход на сайтах сохраняется, сколько бы планшет ни простоял.",
+                "For example Home Assistant on a wall. Sign-ins are kept, however long the tablet sits idle."),
+        ) { Graph.config.set("idle.enabled", false) }
+    }
+}
+
+@Composable
+private fun AudienceOption(selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).selectable(selected, onClick = onClick),
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(8.dp))
+            RadioButton(selected, onClick)
+        }
+    }
 }
 
 @Composable

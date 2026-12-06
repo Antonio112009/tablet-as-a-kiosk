@@ -236,7 +236,10 @@ object Settings {
 
             // A.4 Session
             section = Section.SESSION
-            add("idle.enabled", SType.Bool, true, "Сбрасывать сеанс при простое", "Reset the session when idle", basic = true, ha = Ha.YES)
+            add("idle.enabled", SType.Bool, true, "Сбрасывать сеанс при простое", "Reset the session when idle",
+                "После паузы стирает введённое и вход на сайтах. Выключите для своей панели, например Home Assistant",
+                "After a pause it erases what was typed and any sign-ins. Turn it off for your own dashboard, e.g. Home Assistant",
+                basic = true, ha = Ha.YES)
             add("idle.timeoutSec", SType.IntR(15, 3600, unit = SECONDS), 120, "Простой до предупреждения", "Idle time before warning",
                 basic = true, ha = Ha.YES)
             add("idle.countdownSec", SType.IntR(5, 60, unit = SECONDS), 15, "Обратный отсчёт", "Countdown", basic = true, ha = Ha.YES)

@@ -182,10 +182,10 @@ Full mode is the one to use for a tablet that works unattended. Light mode is fo
 4. On the computer, run:
 
    ```bash
-   tools/provision.sh tablet-as-a-kiosk-1.0.1.apk
+   tools/provision.sh tablet-as-a-kiosk-1.0.2.apk
    ```
 
-5. Follow the setup wizard on the tablet: language, PIN, what to show, gesture test.
+5. Follow the setup wizard on the tablet: language, PIN, what to show, who uses the tablet, gesture test.
 
 The kiosk now starts by itself after every reboot.
 
@@ -231,6 +231,7 @@ To block it, open Settings → More sections → Lockdown → "More settings" an
 | Use the tablet as an ordinary one | Admin panel → "Turn the kiosk off" |
 | Bring the kiosk back | It returns on the timer, or open the **Kiosk** app → "Turn the kiosk on" |
 | Go back to the tiles from a site | The system Back button (swipe up from the bottom edge) |
+| Stay signed in on your own dashboard | Settings → More sections → Session → turn off "Reset the session when idle" |
 | Change the language | "Language" in the admin panel, or the button on the PIN screen |
 | Update the app over the cable | `tools/update.sh path/to/app.apk` keeps the settings |
 | Recover from a forgotten PIN | `tools/reset-pin.sh` while USB debugging is allowed |
