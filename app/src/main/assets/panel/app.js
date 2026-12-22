@@ -8,15 +8,15 @@ const S = {
   password: 'Пароль веб-панели', signIn: 'Войти', signOut: 'Выйти', theme: 'Тема',
   overview: 'Обзор', settings: 'Настройки', status: 'Статус', log: 'Журнал', techlog: 'Тех. лог', stats: 'Статистика', access: 'Доступ',
   allGood: 'Всё в порядке', problems: 'Есть проблемы', notes: 'Работает, есть замечания', attention: 'Требует внимания',
-  actions: 'Действия', common: 'Частые настройки', details: 'Подробно', essentials: 'Основное', moreSections: 'Дополнительные разделы',
-  moreSectionsDesc: 'Браузер, блокировка, оповещения, обновления и другое', find: 'Найти настройку', nothing: 'Ничего не найдено',
-  morePrefix: 'Ещё параметров: ', back: 'Назад', save: 'Сохранить', cancel: 'Отмена', close: 'Закрыть', del: 'Удалить', add: 'Добавить',
+  actions: 'Действия', common: 'Частые настройки', details: 'Подробно',
+  find: 'Найти настройку', nothing: 'Ничего не найдено',
+  back: 'Назад', save: 'Сохранить', cancel: 'Отмена', close: 'Закрыть', del: 'Удалить', add: 'Добавить',
   saved: 'Сохранено', fullOnly: 'Только в полном режиме', lightOnly: 'Только в облегчённом режиме', yes: 'да', no: 'нет',
   confirm: 'Подтвердить', done: 'Готово', search: 'Поиск', allCats: 'Все разделы', all: 'Все', important: 'Важные', onlyProblems: 'Проблемы',
   export: 'Экспорт', today: 'Сегодня', yesterday: 'Вчера', noEntries: 'Записей нет', code: 'Код', source: 'Источник',
 };
 
-const state = { csrf: '', meta: null, me: null, streams: [], timers: [], showMore: false, settings: null, en: false, lang: '' };
+const state = { csrf: '', meta: null, me: null, streams: [], timers: [], settings: null, en: false, lang: '' };
 const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ language
@@ -227,7 +227,7 @@ function showLogin(me) {
   $('login').classList.remove('hidden');
   if (me) {
     $('login-device').textContent = me.device || '';
-    if (!me.passwordSet) $('login-error').textContent = T('Пароль панели не задан. Задайте его на планшете: Настройки → Удалённый доступ.');
+    if (!me.passwordSet) $('login-error').textContent = T('Пароль панели не задан. Задайте его на планшете: Настройки → Сеть и управление.');
   }
   if (!$('login-icon').firstChild) $('login-icon').append(builtinIcon(LOCK_ICON));
   $('login-password').focus();
@@ -401,45 +401,74 @@ function healthBanner(problems, notes) {
 
 // ------------------------------------------------------------------ settings
 
+// Seven groups, the same as on the tablet (SettingGroup). The address is #settings/<group> or
+// #settings/<section>, optionally followed by /<setting key> to scroll to and highlight.
+
+const groupOf = (sectionId) => state.meta.groups.find((g) => g.sections.includes(sectionId));
+
 async function settings(main, path) {
   const [data] = await Promise.all([api('/api/v1/settings'), loadMeta()]);
   state.settings = data;
-  const section = path[0];
-  if (!section) return settingsHome(main, data);
-  const sec = sectionById(section);
-  if (!sec) return go('settings');
-  main.append(pageHead(sec.title, sec.icon, 'settings'));
+  const [id, key] = path;
+  if (!id) return settingsHome(main, data);
+  const group = state.meta.groups.find((g) => g.id === id) || groupOf(id);
+  if (!group) return go('settings');
+  main.append(pageHead(group.title, group.icon, 'settings'));
   const editors = { content: tilesEditor, exit: exitEditor, screensaver: mediaEditor, mqtt: mqttEditor, remote: remoteEditor, updates: updatesEditor, device: deviceEditor, network: networkInfo };
-  if (editors[section]) await editors[section](main, data);
-  if (section !== 'exit') paramList(main, data, section);
+  // The exit gestures have an editor of their own, so they are not repeated as plain rows.
+  const defsOf = (sec) => (sec === 'exit' ? [] : data.defs.filter((d) => d.section === sec && d.type !== 'structured'));
+  for (const sec of group.sections) {
+    const basic = defsOf(sec).filter((d) => d.basic);
+    if (!basic.length && !editors[sec]) continue;
+    const part = h('section', { id: 'sec-' + sec }, group.sections.length > 1 ? groupLabel(sectionById(sec).title) : null);
+    main.append(part);
+    if (editors[sec]) await editors[sec](part, data);
+    if (basic.length) part.append(card(basic.map((d) => settingRow(d))));
+  }
+  const rare = group.sections.map((sec) => [sec, defsOf(sec).filter((d) => !d.basic)]).filter(([, defs]) => defs.length);
+  if (rare.length) {
+    const count = rare.reduce((n, [, defs]) => n + defs.length, 0);
+    main.append(h('details', { class: 'card rare', open: rare.some(([, defs]) => defs.some((d) => d.key === key)) },
+      h('summary', {}, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Для специалистов'),
+        h('div', { class: 'desc' }, L(`Редкие параметры: ${count}. Обычно их менять не нужно`, `Rare settings: ${count}. Usually best left alone`))), icon('expandMore')),
+      rare.map(([sec, defs]) => [rare.length > 1 ? groupLabel(sectionById(sec).title) : null, defs.map((d) => settingRow(d))])));
+  }
+  const target = (key && [...main.querySelectorAll('[data-key]')].find((el) => el.dataset.key === key))
+    || (id !== group.id && document.getElementById('sec-' + id));
+  if (target) requestAnimationFrame(() => { target.scrollIntoView({ block: key ? 'center' : 'start' }); if (key) target.classList.add('found'); });
+}
+
+/** Things to do rather than settings to change, so the search finds them too. */
+function searchActions() {
+  const list = state.meta.groups.map((g) => [g.icon, g.title, g.sections.map((x) => sectionById(x).title).join(' '), L('Раздел', 'Section'), () => go('settings/' + g.id)]);
+  const add = (ic, title, words, sec, run) => list.push([ic, T(title), words, groupOf(sec).title, run]);
+  add('password', 'Сменить PIN', 'пароль код password code', 'exit', () => pinDialog());
+  add('key', 'Пароль этой панели', 'password access доступ', 'remote', () => go('access'));
+  add('key', 'Токены API', 'token access доступ', 'remote', () => go('access'));
+  add('upload', 'Загрузить APK', 'обновление update', 'updates', () => go('settings/updates'));
+  add('importExport', 'Загрузить настройки', 'импорт import', 'device', () => importDialog());
+  add('download', 'Скачать настройки', 'экспорт export', 'device', () => { location.href = '/api/v1/config/export'; });
+  return list;
 }
 
 function settingsHome(main, data) {
   main.append(h('div', { class: 'page-head' }, h('h1', { class: 'grow' }, S.settings)));
   const q = h('input', { type: 'search', placeholder: S.find });
   const results = h('div');
-  const lists = h('div');
-  main.append(h('div', { class: 'row' }, icon('search'), h('div', { class: 'grow' }, q)), results, lists);
-  const sectionList = (secs) => card(secs.map((s) => navRow(s.icon, s.title, s.summary, () => go('settings/' + s.id))));
-  function renderLists() {
-    const basic = state.meta.sections.filter((s) => s.basic);
-    const rest = state.meta.sections.filter((s) => !s.basic);
-    const toggle = switchEl(state.showMore, (v) => { state.showMore = v; renderLists(); });
-    fill(lists, groupLabel(S.essentials), sectionList(basic),
-      h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, S.moreSections), h('div', { class: 'desc' }, S.moreSectionsDesc)), toggle),
-      state.showMore ? sectionList(rest) : null);
-  }
+  const list = card(state.meta.groups.map((g) => navRow(g.icon, g.title, g.summary, () => go('settings/' + g.id))));
+  main.append(h('div', { class: 'row search' }, icon('search'), h('div', { class: 'grow' }, q)), results, list);
   q.addEventListener('input', () => {
     const t = q.value.trim().toLowerCase();
-    if (!t) { fill(results); lists.classList.remove('hidden'); return; }
-    lists.classList.add('hidden');
-    const found = data.defs.filter((d) => (d.title + ' ' + (d.description || '') + ' ' + d.key).toLowerCase().includes(t));
-    fill(results, groupLabel(L('Найдено: ', 'Found: ') + found.length), found.length ? card(found.map((d) => {
-      const sec = sectionById(d.section);
-      return navRow(sec.icon, d.title, sec.title + ' · ' + displayValue(d, d.value), () => { if (!d.basic) state.showMore = true; go('settings/' + d.section); });
-    })) : h('p', { class: 'muted' }, S.nothing));
+    list.classList.toggle('hidden', !!t);
+    if (!t) { fill(results); return; }
+    const actions = searchActions().filter(([, title, words]) => (title + ' ' + words).toLowerCase().includes(t));
+    const found = data.defs.filter((d) => (d.type !== 'structured' || d.key === 'tiles') && (d.title + ' ' + (d.description || '') + ' ' + d.key).toLowerCase().includes(t));
+    const total = actions.length + found.length;
+    fill(results, groupLabel(L('Найдено: ', 'Found: ') + total),
+      actions.length ? card(actions.map(([ic, title, , place, run]) => navRow(ic, title, place, run))) : null,
+      found.length ? card(found.map((d) => navRow(sectionById(d.section).icon, d.title, groupOf(d.section).title + ' · ' + displayValue(d, d.value), () => go('settings/' + d.section + '/' + d.key)))) : null,
+      total ? null : h('p', { class: 'muted' }, S.nothing));
   });
-  renderLists();
 }
 
 function displayValue(d, v) {
@@ -449,22 +478,6 @@ function displayValue(d, v) {
   if (d.type === 'list') return (v || []).length ? (v[0] === '*' ? L('все', 'all') : v.join(', ')) : '—';
   if (d.type === 'structured') return Array.isArray(v) ? v.length + L(' шт.', ' items') : '';
   return v || '—';
-}
-
-function paramList(main, data, section) {
-  const defs = data.defs.filter((d) => d.section === section && d.type !== 'structured');
-  if (!defs.length) return;
-  const basic = defs.filter((d) => d.basic);
-  const more = defs.filter((d) => !d.basic);
-  let expanded = state.showMore || !basic.length;
-  const holder = h('div');
-  main.append(groupLabel('Параметры'), holder);
-  function render() {
-    const shown = expanded ? defs : basic;
-    fill(holder, card(shown.map((d) => settingRow(d))),
-      !expanded && more.length ? h('button', { class: 'ghost more-btn', onclick: () => { expanded = true; render(); } }, icon('expandMore'), T(S.morePrefix) + more.length) : null);
-  }
-  render();
 }
 
 function settingRow(d) {
@@ -477,7 +490,7 @@ function settingRow(d) {
   const title = h('div', { class: 'title' + (changed ? ' changed' : '') }, d.title);
   const zeroHint = d.type === 'int' && d.zero ? `0 — ${d.zero}` : '';
   const why = !d.available ? (d.fullOnly ? S.fullOnly : S.lightOnly) : [d.description, zeroHint].filter(Boolean).join('. ');
-  return h('div', { class: 'set-row' + (d.available ? '' : ' unavailable') },
+  return h('div', { class: 'set-row' + (d.available ? '' : ' unavailable'), 'data-key': d.key },
     h('div', { class: 'grow' }, title, why ? h('div', { class: 'desc' }, why) : null, err),
     h('div', { class: 'ctl' }, control(d, save, !d.available)));
 }
@@ -685,8 +698,10 @@ function exitEditor(main, data) {
         h('div', {}, h('div', {}, 'Сколькими пальцами одновременно'),
           h('div', { class: 'muted small' }, 'Одним пальцем посетители листают страницу, поэтому жест лучше делать двумя пальцами: так он не сработает случайно.')),
         segmented([[1, '1 палец'], [2, '2 пальца'], [3, '3 пальца']], v('exit.swipes.fingers'), (x) => set('exit.swipes.fingers', x)),
-        line('Сколько раз провести', step('exit.swipes.count', ''))]),
+        line('Сколько раз провести', step('exit.swipes.count', '')),
+        line('Успеть за', step('exit.swipes.windowSec', 'с'))]),
       card(navRow('password', 'Сменить PIN', '4–12 цифр, не 1111 и не 1234', () => pinDialog()),
+        h('div', { class: 'set-row' }, h('div', { class: 'grow' }, 'Размер зоны в углу'), step('exit.zoneSizeDp', 'dp', 8)),
         h('div', { class: 'set-row' }, h('div', { class: 'grow' }, 'Закрывать ввод PIN через'), step('exit.pinPromptTimeoutSec', 'с', 5))));
   }
   draw();
@@ -810,7 +825,7 @@ function importDialog() {
 }
 
 function networkInfo(main) {
-  main.append(card(navRow('wifi', 'Wi-Fi', sectionById('network').summary + L('. Подключиться к другой сети можно на самом планшете: Настройки → Сеть → Wi-Fi.', '. To join another network, use the tablet itself: Settings → Network → Wi-Fi.'), null)));
+  main.append(card(navRow('wifi', 'Wi-Fi', sectionById('network').summary + L('. Подключиться к другой сети можно на самом планшете: Настройки → Сеть и управление → Wi-Fi.', '. To join another network, use the tablet itself: Settings → Network and control → Wi-Fi.'), null)));
 }
 
 // ------------------------------------------------------------------ status

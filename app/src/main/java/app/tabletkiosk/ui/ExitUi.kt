@@ -146,6 +146,7 @@ fun ExitSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Stepper(tr("Сколько раз провести", "How many swipes"), cfg.int("exit.swipes.count"), 3, 5, "") { set("exit.swipes.count", it) }
+                Stepper(tr("Успеть за", "Within"), cfg.int("exit.swipes.windowSec"), 2, 6, tr("с", "s")) { set("exit.swipes.windowSec", it) }
             }
         }
         // PIN
@@ -154,6 +155,7 @@ fun ExitSettingsScreen(onBack: () -> Unit) {
                 NavRow(Icons.Default.Password, tr("Сменить PIN", "Change PIN"), tr("4–12 цифр", "4–12 digits")) { PinChange.open = true }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
                 Column(Modifier.padding(16.dp)) {
+                    Stepper(tr("Размер зоны в углу", "Size of the corner zone"), cfg.int("exit.zoneSizeDp"), 64, 160, "dp", step = 8) { set("exit.zoneSizeDp", it) }
                     Stepper(
                         tr("Закрывать ввод PIN через", "Close PIN entry after"), Config.DEFAULT.let { cfg.int("exit.pinPromptTimeoutSec") }, 10, 60, tr("с", "s"), step = 5,
                     ) { set("exit.pinPromptTimeoutSec", it) }

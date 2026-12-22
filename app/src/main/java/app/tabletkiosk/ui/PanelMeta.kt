@@ -123,7 +123,13 @@ object PanelMeta {
             "sections" to Section.entries.map { s ->
                 mapOf(
                     "id" to s.name.lowercase(), "title" to s.title.get(), "icon" to "section:" + s.name.lowercase(),
-                    "basic" to (s in BASIC), "summary" to runCatching { sectionSummary(s, cfg) }.getOrDefault(""),
+                    "summary" to runCatching { sectionSummary(s, cfg) }.getOrDefault(""),
+                )
+            },
+            "groups" to app.tabletkiosk.config.SettingGroup.entries.map { g ->
+                mapOf(
+                    "id" to g.name.lowercase(), "title" to g.title.get(), "icon" to "section:" + g.main.name.lowercase(),
+                    "sections" to g.sections.map { it.name.lowercase() }, "summary" to runCatching { sectionSummary(g.main, cfg) }.getOrDefault(""),
                 )
             },
             "categories" to CATEGORY_TITLES.mapValues { (k, t) -> mapOf("title" to t.get(), "icon" to "category:$k") },
@@ -133,10 +139,6 @@ object PanelMeta {
             "mode" to Graph.lockdown.mode.name.lowercase(),
         )
     }
-
-    private val BASIC = listOf(
-        Section.CONTENT, Section.EXIT, Section.SCREEN, Section.SCREENSAVER, Section.NETWORK, Section.MQTT, Section.REMOTE, Section.DEVICE,
-    )
 
     /** Launcher icon of an installed app as PNG, for tiles and the app picker. */
     fun appIcon(context: Context, pkg: String): ByteArray? = runCatching {

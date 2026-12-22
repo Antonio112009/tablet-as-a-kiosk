@@ -67,6 +67,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tabletkiosk.Graph
+import kotlinx.coroutines.delay
+import app.tabletkiosk.config.SettingGroup
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.ScrollState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import app.tabletkiosk.config.Config
 import app.tabletkiosk.config.SType
 import app.tabletkiosk.config.Section
@@ -83,48 +94,78 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Sections everyone needs (appendix A.17); the rest sit under "More sections". */
-private val BASIC_SECTIONS = listOf(
-    Section.CONTENT, Section.EXIT, Section.SCREEN, Section.SCREENSAVER, Section.NETWORK, Section.MQTT, Section.REMOTE, Section.DEVICE,
-)
-
 /** Where the administrator is inside Settings: a drill-down instead of two columns. */
 sealed interface SettingsNav {
     data object Home : SettingsNav
-    data class Page(val section: Section) : SettingsNav
+    data class Page(val group: SettingGroup) : SettingsNav
     data object Tiles : SettingsNav
+    data object Exit : SettingsNav
     data object Wifi : SettingsNav
     data object Media : SettingsNav
     data object Config : SettingsNav
 }
 
 private fun SettingsNav.parent(): SettingsNav = when (this) {
-    SettingsNav.Home -> SettingsNav.Home
-    is SettingsNav.Page -> SettingsNav.Home
-    SettingsNav.Tiles -> SettingsNav.Page(Section.CONTENT)
-    SettingsNav.Wifi -> SettingsNav.Page(Section.NETWORK)
-    SettingsNav.Media -> SettingsNav.Page(Section.SCREENSAVER)
-    SettingsNav.Config -> SettingsNav.Page(Section.DEVICE)
+    SettingsNav.Home, SettingsNav.Tiles -> SettingsNav.Home
+    is SettingsNav.Page -> if (group == SettingGroup.CONTENT) SettingsNav.Tiles else SettingsNav.Home
+    SettingsNav.Exit -> SettingsNav.Page(SettingGroup.EXIT)
+    SettingsNav.Wifi -> SettingsNav.Page(SettingGroup.NETWORK)
+    SettingsNav.Media -> SettingsNav.Page(SettingGroup.SCREEN)
+    SettingsNav.Config -> SettingsNav.Page(SettingGroup.DEVICE)
 }
 
 /** Remembered while the process lives, so closing and reopening the panel keeps the place. */
 object SettingsState {
     var nav by mutableStateOf<SettingsNav>(SettingsNav.Home)
-    var showMore by mutableStateOf(false)
+
+    /** Setting to scroll to and highlight, chosen in the search. */
+    var focus by mutableStateOf<String?>(null)
+
+    /** Screen opened by a shortcut on the overview: Back from it returns there. */
+    private var entry: SettingsNav? = null
+
+    fun open(target: SettingsNav, fromOverview: Boolean = false) {
+        nav = target
+        entry = target.takeIf { fromOverview }
+    }
+
+    fun openGroup(g: SettingGroup) {
+        // Tiles are what people come for, so they open at once; the rest of the group is one tap further.
+        nav = if (g == SettingGroup.CONTENT) SettingsNav.Tiles else SettingsNav.Page(g)
+    }
+
+    fun openSetting(def: SettingDef) {
+        focus = def.key
+        nav = when {
+            def.section == Section.EXIT -> SettingsNav.Exit
+            def.type == SType.Structured -> SettingsNav.Tiles
+            else -> SettingsNav.Page(SettingGroup.of(def.section))
+        }
+    }
+
+    fun back() {
+        focus = null
+        if (nav == entry || nav == SettingsNav.Home) {
+            entry = null
+            nav = SettingsNav.Home
+            Graph.controller.openAdmin(AdminScreen.OVERVIEW)
+        } else nav = nav.parent()
+    }
 }
 
 @Composable
 fun SettingsScreen(activity: KioskActivity) {
     val nav = SettingsState.nav
-    DisposableEffect(nav) {
-        activity.adminBack = if (nav != SettingsNav.Home) ({ SettingsState.nav = nav.parent() }) else null
+    val back = { SettingsState.back() }
+    DisposableEffect(Unit) {
+        activity.adminBack = back
         onDispose { activity.adminBack = null }
     }
-    val back = { SettingsState.nav = nav.parent() }
     when (nav) {
         SettingsNav.Home -> SettingsHome()
-        is SettingsNav.Page -> if (nav.section == Section.EXIT) ExitSettingsScreen(onBack = back) else SectionPage(activity, nav.section, onBack = back)
+        is SettingsNav.Page -> GroupPage(activity, nav.group, onBack = back)
         SettingsNav.Tiles -> TilesEditor(onClose = back)
+        SettingsNav.Exit -> ExitSettingsScreen(onBack = back)
         SettingsNav.Wifi -> WifiScreen(activity, onClose = back)
         SettingsNav.Media -> MediaScreen(onClose = back)
         SettingsNav.Config -> ConfigScreen(activity, onClose = back)
@@ -154,60 +195,69 @@ private fun SettingsHome() {
             )
         }
         if (query.isNotBlank()) {
+            val q = query.trim()
+            val actions = searchActions().filter { (it.title + " " + it.words).contains(q, true) }
             val found = Settings.all.filter {
-                it.title.get().contains(query, true) || it.description?.get()?.contains(query, true) == true || it.key.contains(query, true)
+                (it.type != SType.Structured || it.key == "tiles") &&
+                    (it.title.get().contains(q, true) || it.description?.get()?.contains(q, true) == true || it.key.contains(q, true))
             }
-            item {
+            if (actions.isNotEmpty()) item {
                 SectionCard {
-                    if (found.isEmpty()) Text(tr("Ничего не найдено", "Nothing found"), Modifier.padding(20.dp))
+                    actions.forEachIndexed { i, a ->
+                        NavRow(a.icon, a.title, a.place) { a.run() }
+                        if (i < actions.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            }
+            if (found.isNotEmpty()) item {
+                SectionCard {
                     found.forEachIndexed { i, def ->
-                        NavRow(def.section.vector(), def.title.get(), def.section.title.get() + " · " + displayValue(def, cfg.raw(def.key))) {
-                            if (!def.basic) SettingsState.showMore = true
-                            SettingsState.nav = SettingsNav.Page(def.section)
+                        NavRow(def.section.vector(), def.title.get(), SettingGroup.of(def.section).title.get() + " · " + displayValue(def, cfg.raw(def.key))) {
+                            SettingsState.openSetting(def)
                         }
                         if (i < found.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
+            if (actions.isEmpty() && found.isEmpty()) item { SectionCard { Text(tr("Ничего не найдено", "Nothing found"), Modifier.padding(20.dp)) } }
         } else {
-            item { GroupTitle(tr("Основное", "Essentials")) }
-            item { SectionList(BASIC_SECTIONS, cfg) }
             item {
-                Row(
-                    Modifier.fillMaxWidth().clickable { SettingsState.showMore = !SettingsState.showMore }.padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Дополнительные разделы", "More sections"), fontWeight = FontWeight.Medium)
-                        Text(
-                            tr("Браузер, блокировка, оповещения, обновления и другое", "Browser, lockdown, alerts, updates and more"),
-                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                SectionCard {
+                    SettingGroup.entries.forEachIndexed { i, g ->
+                        NavRow(g.main.vector(), g.title.get(), sectionSummary(g.main, cfg)) { SettingsState.openGroup(g) }
+                        if (i < SettingGroup.entries.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
                     }
-                    Switch(SettingsState.showMore, { SettingsState.showMore = it })
                 }
             }
-            if (SettingsState.showMore) {
-                item { SectionList(Section.entries.filter { it !in BASIC_SECTIONS }, cfg) }
-            }
-            item { Spacer(Modifier.height(24.dp)) }
         }
+        item { Spacer(Modifier.height(24.dp)) }
     }
+}
+
+/** Things to do rather than settings to change, so the search finds them too. [words] are extra search words. */
+private class SearchAction(val icon: ImageVector, val title: String, val words: String, val place: String, val run: () -> Unit)
+
+private fun searchActions(): List<SearchAction> = buildList {
+    fun place(g: SettingGroup) = g.title.get()
+    for (g in SettingGroup.entries) add(SearchAction(g.main.vector(), g.title.get(), g.sections.joinToString(" ") { it.title.get() }, tr("Раздел", "Section")) { SettingsState.openGroup(g) })
+    add(SearchAction(Icons.Default.Key, tr("Сменить PIN", "Change PIN"), tr("пароль код", "password code"), place(SettingGroup.EXIT)) { PinChange.open = true })
+    add(SearchAction(Icons.Default.Lock, tr("Проверить жест", "Test the gesture"), tr("выход касания", "exit taps"), place(SettingGroup.EXIT)) { Graph.controller.setGestureTest(true) })
+    add(SearchAction(Icons.Default.Wifi, "Wi-Fi", tr("вайфай сеть подключиться", "network connect"), place(SettingGroup.NETWORK)) { SettingsState.nav = SettingsNav.Wifi })
+    add(SearchAction(Icons.Default.Key, tr("Пароль веб-панели", "Web panel password"), "", place(SettingGroup.NETWORK)) { SecretDialog.show(SecretDialog.Kind.PANEL_PASSWORD) })
+    add(SearchAction(Icons.Default.Wallpaper, tr("Картинки и видео заставки", "Screensaver images and video"), tr("слайды", "slides"), place(SettingGroup.SCREEN)) { SettingsState.nav = SettingsNav.Media })
+    add(SearchAction(Icons.Default.ImportExport, tr("Экспорт и импорт настроек", "Export and import settings"), tr("перенести копия", "backup move"), place(SettingGroup.DEVICE)) { SettingsState.nav = SettingsNav.Config })
+    add(SearchAction(Icons.Default.AutoFixHigh, tr("Повторить мастер настройки", "Run the setup wizard again"), "", place(SettingGroup.DEVICE)) { Graph.controller.startWizard() })
+    add(SearchAction(Icons.Default.RestartAlt, tr("Перезапустить киоск", "Restart the kiosk"), "", place(SettingGroup.DEVICE)) {
+        Confirm.ask(tr("Перезапустить киоск?", "Restart the kiosk?")) { Graph.restartApp("admin") }
+    })
+    if (Graph.lockdown.isDeviceOwner) add(SearchAction(Icons.Default.PowerSettingsNew, tr("Перезагрузить планшет", "Reboot the tablet"), tr("выключить", "restart"), place(SettingGroup.DEVICE)) {
+        Confirm.ask(tr("Перезагрузить планшет?", "Reboot the tablet?")) { Graph.lockdown.reboot() }
+    })
 }
 
 @Composable
 private fun GroupTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
-}
-
-@Composable
-private fun SectionList(sections: List<Section>, cfg: Config) {
-    SectionCard {
-        sections.forEachIndexed { i, s ->
-            NavRow(s.vector(), s.title.get(), sectionSummary(s, cfg)) { SettingsState.nav = SettingsNav.Page(s) }
-            if (i < sections.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 72.dp))
-        }
-    }
 }
 
 /** One line telling what is set now, so the administrator rarely has to open a section. */
@@ -307,48 +357,79 @@ fun PageHeader(title: String, icon: ImageVector?, onBack: () -> Unit, actions: @
     }
 }
 
-// ---------------------------------------------------------------- one section
+// ---------------------------------------------------------------- one group
 
+/**
+ * One group: for every section its actions and everyday settings, then "For specialists" with the rare
+ * ones. A plain scrolling column rather than a lazy one, so the search can scroll to any row.
+ */
 @Composable
-private fun SectionPage(activity: KioskActivity, section: Section, onBack: () -> Unit) {
+private fun GroupPage(activity: KioskActivity, group: SettingGroup, onBack: () -> Unit) {
     val cfg by Graph.config.config.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<SettingDef?>(null) }
-    var expanded by remember(section) { mutableStateOf(SettingsState.showMore) }
+    val focus = SettingsState.focus
+    val scroll = remember(group) { ScrollState(0) }
     val full = Graph.lockdown.isDeviceOwner
-    val defs = Settings.section(section).filter { it.type != SType.Structured }
-    val basic = defs.filter { it.basic }
-    val more = defs.filter { !it.basic }
-    val shown = if (expanded || basic.isEmpty()) defs else basic
+    // The exit gestures and the tiles have screens of their own.
+    val bySection = group.sections.map { s -> s to if (s == Section.EXIT) emptyList() else Settings.section(s).filter { it.type != SType.Structured } }
+    val rare = bySection.map { (s, defs) -> s to defs.filter { !it.basic } }.filter { it.second.isNotEmpty() }
+    var expanded by remember(group) { mutableStateOf(rare.any { (_, defs) -> defs.any { it.key == focus } }) }
 
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageHeader(section.title.get(), section.vector(), onBack) }
-        item { SectionActions(activity, section, cfg) }
-        if (shown.isNotEmpty()) {
-            item {
-                SectionCard {
-                    shown.forEachIndexed { i, def ->
-                        SettingRow(def, cfg, full) { editing = def }
-                        if (i < shown.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+    @Composable
+    fun rows(defs: List<SettingDef>) = SectionCard {
+        defs.forEachIndexed { i, def ->
+            SettingRow(def, cfg, full, focused = def.key == focus) { editing = def }
+            if (i < defs.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader(group.title.get(), group.main.vector(), onBack)
+        for ((section, defs) in bySection) {
+            val basic = defs.filter { it.basic }
+            if (basic.isEmpty() && section !in SECTIONS_WITH_ACTIONS) continue
+            if (group.sections.size > 1) GroupTitle(section.title.get())
+            SectionActions(activity, section, cfg)
+            if (basic.isNotEmpty()) rows(basic)
+        }
+        if (rare.isNotEmpty()) {
+            SectionCard {
+                Row(
+                    Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Для специалистов", "For specialists"), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                        Text(tr("Редкие параметры: ${rare.sumOf { it.second.size }}. Обычно их менять не нужно", "Rare settings: ${rare.sumOf { it.second.size }}. Usually best left alone"),
+                            fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        }
-        if (!expanded && basic.isNotEmpty() && more.isNotEmpty()) {
-            item {
-                TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.ExpandMore, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Ещё параметров: ${more.size}", "More settings: ${more.size}"))
-                }
+            if (expanded) for ((section, defs) in rare) {
+                if (rare.size > 1) GroupTitle(section.title.get())
+                rows(defs)
             }
         }
-        item { Spacer(Modifier.height(32.dp)) }
+        Spacer(Modifier.height(32.dp))
     }
     editing?.let { def -> EditDialog(def, cfg) { editing = null } }
 }
 
+/** Sections that have something above their settings (see SectionActions). */
+private val SECTIONS_WITH_ACTIONS = setOf(Section.EXIT, Section.SCREENSAVER, Section.NETWORK, Section.REMOTE, Section.MQTT, Section.UPDATES, Section.DEVICE)
+
 @Composable
-private fun SettingRow(def: SettingDef, cfg: Config, fullMode: Boolean, onEdit: () -> Unit) {
+private fun SettingRow(def: SettingDef, cfg: Config, fullMode: Boolean, focused: Boolean, onEdit: () -> Unit) {
+    // Found by the search: scroll here and light the row up for a moment.
+    val requester = remember { BringIntoViewRequester() }
+    val glow by animateFloatAsState(if (focused) 0.18f else 0f, tween(600), label = "found")
+    if (focused) LaunchedEffect(def.key) {
+        delay(200)
+        requester.bringIntoView()
+        delay(2500)
+        if (SettingsState.focus == def.key) SettingsState.focus = null
+    }
     val unavailable = (def.fullModeOnly && !fullMode) || (def.lightModeOnly && fullMode)
     val value = GestureDraft.value(def.key) ?: cfg.raw(def.key)
     val changed = value != def.default
@@ -356,7 +437,8 @@ private fun SettingRow(def: SettingDef, cfg: Config, fullMode: Boolean, onEdit: 
     val isBool = def.type == SType.Bool
     val checked = (value as? JsonPrimitive)?.content == "true"
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).bringIntoViewRequester(requester)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = glow))
             .clickable(enabled = !unavailable) { if (isBool) applyOrToast(def.key, JsonPrimitive(!checked)) else onEdit() }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -487,10 +569,7 @@ private fun SectionActions(activity: KioskActivity, section: Section, cfg: Confi
     data class Action(val icon: ImageVector, val title: String, val subtitle: String?, val onClick: (() -> Unit)?)
     val items = mutableListOf<Action>()
     when (section) {
-        Section.CONTENT -> items += Action(
-            Icons.Default.Apps, tr("Что показывает киоск", "What the kiosk shows"),
-            sectionSummary(Section.CONTENT, cfg) + tr(". Нажмите, чтобы выбрать сайт или приложение", ". Tap to choose a site or an app"),
-        ) { SettingsState.nav = SettingsNav.Tiles }
+        Section.EXIT -> items += Action(Icons.Default.TouchApp, tr("Жест выхода и PIN", "Exit gesture and PIN"), sectionSummary(Section.EXIT, cfg)) { SettingsState.nav = SettingsNav.Exit }
         Section.SCREENSAVER -> items += Action(
             Icons.Default.Wallpaper, tr("Картинки и видео заставки", "Screensaver images and video"),
             tr("Файлов: ${Graph.media.files().size}. Загрузка — в веб-панели", "Files: ${Graph.media.files().size}. Upload from the web panel"),

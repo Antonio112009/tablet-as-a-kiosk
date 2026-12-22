@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tabletkiosk.Graph
+import androidx.compose.material.icons.filled.Tune
 import app.tabletkiosk.browser.TileHealth
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.CheckCircle
@@ -398,6 +399,15 @@ fun TilesEditor(onClose: () -> Unit) {
                     onDelete = { tiles.removeAt(i) },
                 )
             }
+            // Hidden while there are unsaved tiles: leaving the screen would lose them.
+            if (!changed) item {
+                SectionCard {
+                    NavRow(Icons.Default.Tune, tr("Домашний экран и браузер", "Home screen and browser"),
+                        tr("Заголовок, масштаб страницы, разрешённые адреса, камера", "Title, page zoom, allowed addresses, camera")) {
+                        SettingsState.nav = SettingsNav.Page(app.tabletkiosk.config.SettingGroup.CONTENT)
+                    }
+                }
+            }
             item { Spacer(Modifier.height(24.dp)) }
         }
         if (changed || error != null) {
@@ -427,7 +437,7 @@ fun TilesEditor(onClose: () -> Unit) {
 }
 
 @Composable
-private fun AddButton(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun AddButton(icon: ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
     Card(
         modifier.fillMaxHeight().clickable(onClick = onClick), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -446,7 +456,7 @@ private fun AddButton(icon: ImageVector, title: String, subtitle: String, modifi
 }
 
 @Composable
-private fun TileCard(t: Tile, first: Boolean, last: Boolean, single: Boolean, onUp: () -> Unit, onDown: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun TileCard(t: Tile, first: Boolean, last: Boolean, single: Boolean, onUp: () -> Unit, onDown: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val ctx = LocalContext.current
     val appIcon = remember(t.packageName, t.icon) {
         if (t.isApp) runCatching { ctx.packageManager.getApplicationIcon(t.packageName).toBitmap(96, 96).asImageBitmap() }.getOrNull()
@@ -482,7 +492,7 @@ private fun TileCard(t: Tile, first: Boolean, last: Boolean, single: Boolean, on
 }
 
 @Composable
-private fun SiteDialog(tile: Tile, isNew: Boolean, onDismiss: () -> Unit, onDone: (Tile) -> Unit) {
+internal fun SiteDialog(tile: Tile, isNew: Boolean, onDismiss: () -> Unit, onDone: (Tile) -> Unit) {
     val ctx = LocalContext.current
     var url by remember { mutableStateOf(tile.url) }
     var title by remember { mutableStateOf(tile.title) }

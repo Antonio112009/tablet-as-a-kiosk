@@ -124,7 +124,7 @@ fun AdminPanel(activity: KioskActivity, screen: AdminScreen) {
                 Spacer(Modifier.height(12.dp))
                 RailItem(Icons.Default.Dashboard, tr("Обзор", "Overview"), screen == AdminScreen.OVERVIEW) { Graph.controller.openAdmin(AdminScreen.OVERVIEW) }
                 RailItem(Icons.Default.Settings, tr("Настройки", "Settings"), screen == AdminScreen.SETTINGS) {
-                    if (screen == AdminScreen.SETTINGS) SettingsState.nav = SettingsNav.Home
+                    if (screen == AdminScreen.SETTINGS) SettingsState.open(SettingsNav.Home)
                     Graph.controller.openAdmin(AdminScreen.SETTINGS)
                 }
                 RailItem(Icons.Default.Info, tr("Статус", "Status"), screen == AdminScreen.STATUS) { Graph.controller.openAdmin(AdminScreen.STATUS) }
@@ -210,7 +210,7 @@ private fun UnlockDialog(onDismiss: () -> Unit, onUnlock: (minutes: Int) -> Unit
 }
 
 private fun goTo(nav: SettingsNav) {
-    SettingsState.nav = nav
+    SettingsState.open(nav, fromOverview = true)
     Graph.controller.openAdmin(AdminScreen.SETTINGS)
 }
 
@@ -281,7 +281,7 @@ private fun Overview(activity: KioskActivity) {
             SectionCard {
                 ActionItem(Icons.Default.Apps, tr("Что показывает киоск", "What the kiosk shows"), sectionSummary(Section.CONTENT, cfg)) { goTo(SettingsNav.Tiles) }
                 Divider72()
-                ActionItem(Icons.Default.TouchApp, tr("Выход и PIN", "Exit and PIN"), sectionSummary(Section.EXIT, cfg)) { goTo(SettingsNav.Page(Section.EXIT)) }
+                ActionItem(Icons.Default.TouchApp, tr("Выход и PIN", "Exit and PIN"), sectionSummary(Section.EXIT, cfg)) { goTo(SettingsNav.Exit) }
                 Divider72()
                 ActionItem(Icons.Default.Wifi, "Wi-Fi", sectionSummary(Section.NETWORK, cfg)) { goTo(SettingsNav.Wifi) }
             }

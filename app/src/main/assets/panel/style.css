@@ -240,3 +240,16 @@ dialog .actions { display: flex; gap: 10px; justify-content: flex-end; margin-to
 .site-check-row.ok .pic svg.icon { color: var(--accent); }
 .spinner { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* settings groups */
+.row.search { margin-bottom: 14px; }
+section[id^=sec-] { scroll-margin-top: 12px; }
+details.rare { margin-top: 22px; }
+details.rare summary { display: flex; align-items: center; gap: 16px; padding: 14px 18px; cursor: pointer; list-style: none; }
+details.rare summary::-webkit-details-marker { display: none; }
+details.rare summary .title { font-size: 16px; font-weight: 560; }
+details.rare summary .desc { font-size: 14px; color: var(--muted); }
+details.rare[open] summary { border-bottom: 1px solid var(--line); }
+details.rare[open] summary svg.icon { transform: rotate(180deg); }
+details.rare .group-label { margin-left: 18px; }
+.set-row.found { animation: found 2.6s ease-out; }
+@keyframes found { 0%, 60% { background: var(--accent-soft); } 100% { background: transparent; } }

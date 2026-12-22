@@ -182,7 +182,7 @@ Full mode is the one to use for a tablet that works unattended. Light mode is fo
 4. On the computer, run:
 
    ```bash
-   tools/provision.sh tablet-as-a-kiosk-1.0.2.apk
+   tools/provision.sh tablet-as-a-kiosk-1.1.0.apk
    ```
 
 5. Follow the setup wizard on the tablet: language, PIN, what to show, who uses the tablet, gesture test.
@@ -218,7 +218,7 @@ USB debugging was needed to install the kiosk. Whether to leave it on depends on
 
 With debugging on, only a computer whose key you already accepted on the tablet can connect.
 
-To block it, open Settings → More sections → Lockdown → "More settings" and turn on "Block USB debugging" (full mode only). The search field at the top of Settings finds it faster: type "debugging".
+To block it, open Settings → Exit and protection → "For specialists" and turn on "Block USB debugging" (full mode only). The search field at the top of Settings finds it faster: type "debugging".
 
 > [!WARNING]
 > Before blocking USB debugging, turn on the web panel and make sure you remember its password. With debugging blocked, the web panel off and the PIN forgotten, the only way back in is a factory reset from the recovery menu.
@@ -231,14 +231,14 @@ To block it, open Settings → More sections → Lockdown → "More settings" an
 | Use the tablet as an ordinary one | Admin panel → "Turn the kiosk off" |
 | Bring the kiosk back | It returns on the timer, or open the **Kiosk** app → "Turn the kiosk on" |
 | Go back to the tiles from a site | The system Back button (swipe up from the bottom edge) |
-| Stay signed in on your own dashboard | Settings → More sections → Session → turn off "Reset the session when idle" |
+| Stay signed in on your own dashboard | Settings → Visitors and session → turn off "Reset the session when idle" |
 | Change the language | "Language" in the admin panel, or the button on the PIN screen |
 | Update the app over the cable | `tools/update.sh path/to/app.apk` keeps the settings |
 | Recover from a forgotten PIN | `tools/reset-pin.sh` while USB debugging is allowed |
 
 ## Remote control
 
-**Web panel.** On the tablet, open Settings → Remote access, turn on "Remote access" and "Web panel" and set a password. Then open `https://<tablet IP>:8443`. The certificate is self-signed: compare its fingerprint with the Status screen before accepting the browser warning.
+**Web panel.** On the tablet, open Settings → Network and control, turn on "Remote access" and "Web panel" and set a password. Then open `https://<tablet IP>:8443`. The certificate is self-signed: compare its fingerprint with the Status screen before accepting the browser warning.
 
 **REST API.** Tokens are created in the panel's "Access" section. The API is described at `https://<tablet IP>:8443/api/v1/openapi.json`.
 
@@ -246,7 +246,7 @@ To block it, open Settings → More sections → Lockdown → "More settings" an
 curl -k -H "Authorization: Bearer tk_…" https://192.168.1.50:8443/api/v1/status
 ```
 
-**Home Assistant.** Enter the MQTT broker in Settings → Home Assistant. The tablet appears as a device with sensors, buttons and switches. Examples are in [docs/home-assistant.md](docs/home-assistant.md) (in Russian).
+**Home Assistant.** Enter the MQTT broker in Settings → Network and control. The tablet appears as a device with sensors, buttons and switches. Examples are in [docs/home-assistant.md](docs/home-assistant.md) (in Russian).
 
 ## Build from source
 

@@ -212,7 +212,10 @@ class KioskActivity : ComponentActivity() {
         when {
             ui.gestureTest -> controller.setGestureTest(false)
             ui.pinPrompt -> controller.cancelPin()
-            ui.admin != null -> adminBack?.invoke() ?: controller.closeAdmin()
+            // Back goes up one screen at a time; the panel closes only from the overview.
+            adminBack != null && ui.admin == AdminScreen.SETTINGS -> adminBack?.invoke()
+            ui.admin != null && ui.admin != AdminScreen.OVERVIEW -> controller.openAdmin(AdminScreen.OVERVIEW)
+            ui.admin != null -> controller.closeAdmin()
             ui.message?.dismissible == true -> controller.hideMessage()
             ui.surface == Surface.SITE -> {
                 // Back walks the history within the session; on the start page it does nothing.

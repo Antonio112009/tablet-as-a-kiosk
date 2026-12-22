@@ -52,6 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tabletkiosk.Graph
+import app.tabletkiosk.browser.TileIcons
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Person
@@ -204,44 +209,40 @@ private fun PinStep(alreadySet: Boolean, onDone: () -> Unit) {
 
 @Composable
 private fun ContentStep(cfg: Config, onImported: (Boolean) -> Unit) {
-    var mode by remember { mutableStateOf(if (cfg.hasAppTiles) "apps" else "site") }
-    var url by remember { mutableStateOf(cfg.startUrl.ifBlank { "https://" }) }
+    val ctx = LocalContext.current
     var importUrl by remember { mutableStateOf("https://") }
+    var importing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
-    val apps = remember { mutableStateListOf<Tile>().apply { addAll(cfg.tiles.filter { it.isApp }) } }
+    var site by remember { mutableStateOf<Tile?>(null) }
     val scope = rememberCoroutineScope()
+    val tiles = cfg.tiles
 
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        StepTitle(tr("Что показывать", "What to show"))
-        for ((m, t) in listOf("site" to tr("Сайт", "A website"), "apps" to tr("Приложения плитками", "Apps as tiles"), "import" to tr("Готовая конфигурация", "A ready configuration"))) {
-            Row(Modifier.fillMaxWidth().selectable(mode == m) { mode = m }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(mode == m, { mode = m }); Text(t, fontSize = 18.sp)
-            }
+    fun save(list: List<Tile>) {
+        val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(list)) + TileIcons.settingsFor(list, Graph.config.current), Source.DEVICE)
+        if (r.ok) TileIcons.cleanup(ctx, list)
+        message = if (r.ok) null else r.errors.values.first()
+    }
+
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column { // keeps the title's own spacing
+            StepTitle(tr("Что показывать", "What to show"),
+                tr("Одна плитка откроется сразу на весь экран, из нескольких посетитель выберет сам.", "A single tile opens full screen; with several, the visitor chooses."))
         }
-        Spacer(Modifier.height(12.dp))
-        when (mode) {
-            "site" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(url, { url = it.trim() }, singleLine = true, label = { Text(tr("Адрес сайта", "Site address")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                FilledTonalButton(onClick = {
-                    val tile = Tile(cfg.tiles.firstOrNull { it.isSite }?.id ?: randomId(), "site", title = url.removePrefix("https://").substringBefore('/'), url = url)
-                    val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(listOf(tile))), Source.DEVICE)
-                    message = if (r.ok) tr("Сохранено", "Saved") else r.errors.values.first()
-                }) { Text(tr("Сохранить", "Save")) }
-            }
-            "apps" -> Column {
-                apps.forEach { Text("• ${it.title} (${it.packageName})") }
-                Row {
-                    TextButton(onClick = { picking = true }) { Text(tr("+ Добавить приложение", "+ Add app")) }
-                    FilledTonalButton(onClick = {
-                        val r = Graph.config.update(mapOf("tiles" to Config.tilesJson(apps.toList())), Source.DEVICE)
-                        message = if (r.ok) tr("Сохранено", "Saved") else r.errors.values.first()
-                    }, enabled = apps.isNotEmpty()) { Text(tr("Сохранить", "Save")) }
-                }
-            }
-            "import" -> Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AddButton(Icons.Default.Language, tr("Добавить сайт", "Add a website"), tr("Адрес в интернете", "A web address"), Modifier.weight(1f)) { site = Tile(randomId(), "site", url = "https://") }
+            AddButton(Icons.Default.Apps, tr("Добавить приложение", "Add an app"), tr("Установленное на планшете", "Installed on this tablet"), Modifier.weight(1f)) { picking = true }
+        }
+        tiles.forEachIndexed { i, t ->
+            TileCard(
+                t, first = i == 0, last = i == tiles.lastIndex, single = tiles.size == 1,
+                onUp = { save(tiles.toMutableList().apply { add(i - 1, removeAt(i)) }) },
+                onDown = { save(tiles.toMutableList().apply { add(i + 1, removeAt(i)) }) },
+                onEdit = { site = t }, onDelete = { save(tiles - t) },
+            )
+        }
+        if (!importing) TextButton(onClick = { importing = true }) { Text(tr("У меня есть готовая конфигурация", "I have a ready configuration")) }
+        else Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(importUrl, { importUrl = it.trim() }, singleLine = true, label = { Text(tr("Адрес файла конфигурации", "Configuration file address")) }, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 FilledTonalButton(onClick = {
@@ -264,10 +265,15 @@ private fun ContentStep(cfg: Config, onImported: (Boolean) -> Unit) {
                     }
                 }) { Text(tr("Импорт", "Import")) }
             }
-        }
         message?.let { Spacer(Modifier.height(8.dp)); Text(it, color = MaterialTheme.colorScheme.primary) }
     }
-    if (picking) AppPicker(onPick = { e -> apps += Tile(randomId(), "app", title = e.label, packageName = e.packageName); picking = false }, onDismiss = { picking = false })
+    if (picking) AppPicker(onPick = { e -> save(tiles + Tile(randomId(), "app", title = e.label, packageName = e.packageName)); picking = false }, onDismiss = { picking = false })
+    site?.let { t ->
+        SiteDialog(t, isNew = tiles.none { it.id == t.id }, onDismiss = { site = null }) { done ->
+            save(if (tiles.any { it.id == done.id }) tiles.map { if (it.id == done.id) done else it } else tiles + done)
+            site = null
+        }
+    }
 }
 
 /**
@@ -280,8 +286,8 @@ private fun AudienceStep(cfg: Config) {
     val visitors = cfg.bool("idle.enabled")
     Column(Modifier.verticalScroll(rememberScrollState())) {
         StepTitle(tr("Кто пользуется планшетом", "Who uses the tablet"),
-            tr("От этого зависит, стирает ли киоск вход на сайтах после паузы. Изменить можно позже: Настройки → Сеанс.",
-                "This decides whether the kiosk erases sign-ins after a pause. You can change it later in Settings → Session."))
+            tr("От этого зависит, стирает ли киоск вход на сайтах после паузы. Изменить можно позже: Настройки → Посетители и сеанс.",
+                "This decides whether the kiosk erases sign-ins after a pause. You can change it later in Settings → Visitors and session."))
         AudienceOption(
             selected = visitors, icon = Icons.Default.Groups,
             title = tr("Посетители", "Visitors"),

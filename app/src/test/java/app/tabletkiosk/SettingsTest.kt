@@ -134,6 +134,11 @@ class SettingsTest {
     }
 
     @Test
+    fun `every section belongs to exactly one settings group`() {
+        assertEquals(app.tabletkiosk.config.Section.entries.sortedBy { it.name }, app.tabletkiosk.config.SettingGroup.entries.flatMap { it.sections }.sortedBy { it.name })
+    }
+
+    @Test
     fun `pin rules`() {
         assertNull(PinRules.problem("739154"))
         assertNull(PinRules.problem("739154820631"))

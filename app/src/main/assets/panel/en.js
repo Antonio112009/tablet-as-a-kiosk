@@ -8,16 +8,16 @@ const EN = {
   'Пароль веб-панели': 'Web panel password', 'Войти': 'Sign in', 'Выйти': 'Sign out', 'Тема': 'Theme',
   'Обзор': 'Overview', 'Настройки': 'Settings', 'Статус': 'Status', 'Журнал': 'Log', 'Тех. лог': 'Tech log', 'Статистика': 'Statistics', 'Доступ': 'Access',
   'Всё в порядке': 'All good', 'Есть проблемы': 'Problems', 'Работает, есть замечания': 'Working, with notes', 'Требует внимания': 'Needs attention',
-  'Действия': 'Actions', 'Частые настройки': 'Frequent settings', 'Подробно': 'Details', 'Основное': 'Essentials', 'Дополнительные разделы': 'More sections',
-  'Браузер, блокировка, оповещения, обновления и другое': 'Browser, lockdown, alerts, updates and more', 'Найти настройку': 'Find a setting', 'Ничего не найдено': 'Nothing found',
-  'Ещё параметров: ': 'More settings: ', 'Назад': 'Back', 'Сохранить': 'Save', 'Отмена': 'Cancel', 'Закрыть': 'Close', 'Удалить': 'Delete', 'Добавить': 'Add',
+  'Действия': 'Actions', 'Частые настройки': 'Frequent settings', 'Подробно': 'Details',
+  'Найти настройку': 'Find a setting', 'Ничего не найдено': 'Nothing found',
+  'Назад': 'Back', 'Сохранить': 'Save', 'Отмена': 'Cancel', 'Закрыть': 'Close', 'Удалить': 'Delete', 'Добавить': 'Add',
   'Сохранено': 'Saved', 'Только в полном режиме': 'Full mode only', 'Только в облегчённом режиме': 'Light mode only', 'да': 'yes', 'нет': 'no',
   'Подтвердить': 'Confirm', 'Готово': 'Done', 'Поиск': 'Search', 'Все разделы': 'All sections', 'Все': 'All', 'Важные': 'Important', 'Проблемы': 'Problems',
   'Экспорт': 'Export', 'Сегодня': 'Today', 'Вчера': 'Yesterday', 'Записей нет': 'No entries', 'Код': 'Code', 'Источник': 'Source', 'Параметры': 'Settings',
   'с': 's', 'Скачать': 'Download', 'Загрузить': 'Upload', 'Создать': 'Create', 'Название': 'Name', 'Уровень': 'Level', 'Применить': 'Apply', 'Отменить': 'Discard',
 
   // sign-in
-  'Пароль панели не задан. Задайте его на планшете: Настройки → Удалённый доступ.': 'No panel password yet. Set it on the tablet: Settings → Remote access.',
+  'Пароль панели не задан. Задайте его на планшете: Настройки → Сеть и управление.': 'No panel password yet. Set it on the tablet: Settings → Network and control.',
   'Неверный пароль': 'Wrong password', 'Полный режим': 'Full mode', 'Облегчённый режим': 'Light mode',
 
   // overview
@@ -65,6 +65,7 @@ const EN = {
   'Куда вести палец': 'Direction', 'влево': 'left', 'вправо': 'right', 'вверх': 'up', 'вниз': 'down', 'Сколькими пальцами одновременно': 'Fingers at once',
   'Одним пальцем посетители листают страницу, поэтому жест лучше делать двумя пальцами: так он не сработает случайно.': 'Visitors scroll with one finger, so a two-finger gesture is safer: it will not fire by accident.',
   '1 палец': '1 finger', '2 пальца': '2 fingers', '3 пальца': '3 fingers', 'Сколько раз провести': 'Number of swipes',
+  'Для специалистов': 'For specialists', 'Размер зоны в углу': 'Size of the corner zone',
   'Сменить PIN': 'Change PIN', '4–12 цифр, не 1111 и не 1234': '4–12 digits, not 1111 or 1234', 'Закрывать ввод PIN через': 'Close the PIN prompt after',
   'Новый PIN': 'New PIN', '4–12 цифр': '4–12 digits', 'Повторите PIN': 'Repeat the PIN', 'PIN не совпадает': 'PINs do not match', 'PIN изменён': 'PIN changed',
   'Перетащите картинки или видео сюда или нажмите, чтобы выбрать': 'Drop pictures or videos here, or click to choose', 'JPEG, PNG, WebP, MP4 или ZIP с ними': 'JPEG, PNG, WebP, MP4 or a ZIP of them',
